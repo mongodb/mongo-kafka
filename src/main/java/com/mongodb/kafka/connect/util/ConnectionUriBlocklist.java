@@ -18,9 +18,7 @@ package com.mongodb.kafka.connect.util;
 
 import static com.mongodb.kafka.connect.util.ConfigHelper.getConfigByName;
 import static java.lang.String.format;
-import static java.util.Arrays.asList;
 import static java.util.Collections.emptyList;
-import static java.util.Collections.unmodifiableList;
 import static java.util.Locale.ROOT;
 
 import java.net.URLDecoder;
@@ -49,21 +47,9 @@ public final class ConnectionUriBlocklist {
       "mongodb.kafka.connect.connection.uri.blocked.auth.mechanisms";
   public static final String BLOCKED_AUTH_MECHANISMS_ENV_VAR =
       "MONGODB_KAFKA_CONNECT_CONNECTION_URI_BLOCKED_AUTH_MECHANISMS";
-  public static final String ALLOW_HOST_CREDENTIALS_PROPERTY =
-      "mongodb.kafka.connect.connection.uri.allow.host.credentials";
-  public static final String ALLOW_HOST_CREDENTIALS_ENV_VAR =
-      "MONGODB_KAFKA_CONNECT_CONNECTION_URI_ALLOW_HOST_CREDENTIALS";
-
-  public static final List<String> DEFAULT_BLOCKED_OPTIONS =
-      unmodifiableList(asList("tlsCertificateKeyFile", "tlsCertificateKeyFilePassword"));
-  public static final List<String> DEFAULT_BLOCKED_AUTH_MECHANISMS =
-      unmodifiableList(asList("MONGODB-AWS", "MONGODB-OIDC", "GSSAPI", "MONGODB-X509"));
 
   private static final String CONNECTION_URI_CONFIG = "connection.uri";
 
-  private static final String AMBIENT_MECHANISM_PROBLEM =
-      "The '%s' authentication mechanism is blocked. An administrator can set the '%s' Connect "
-          + "worker setting to true to allow it.";
   private static final String BLOCKED_AUTH_MECHANISM_PROBLEM =
       "The '%s' authentication mechanism is blocked by the '%s' Connect worker setting. An "
           + "administrator can remove it from that setting to allow it.";
@@ -94,24 +80,12 @@ public final class ConnectionUriBlocklist {
   }
 
   static List<String> blockedOptions() {
-    String value = setting(BLOCKED_OPTIONS_PROPERTY, BLOCKED_OPTIONS_ENV_VAR);
-    return value != null ? parseBlocklist(value) : DEFAULT_BLOCKED_OPTIONS;
+    return parseBlocklist(setting(BLOCKED_OPTIONS_PROPERTY, BLOCKED_OPTIONS_ENV_VAR));
   }
 
   static List<String> blockedAuthMechanisms() {
-    String value = setting(BLOCKED_AUTH_MECHANISMS_PROPERTY, BLOCKED_AUTH_MECHANISMS_ENV_VAR);
-    if (value != null) {
-      return parseBlocklist(value);
-    }
-    return allowHostCredentials() ? emptyList() : DEFAULT_BLOCKED_AUTH_MECHANISMS;
-  }
-
-  /**
-   * Whether the worker administrator allows authentication mechanisms that use host credentials.
-   */
-  static boolean allowHostCredentials() {
-    String value = setting(ALLOW_HOST_CREDENTIALS_PROPERTY, ALLOW_HOST_CREDENTIALS_ENV_VAR);
-    return value != null && Boolean.parseBoolean(value.trim());
+    return parseBlocklist(
+        setting(BLOCKED_AUTH_MECHANISMS_PROPERTY, BLOCKED_AUTH_MECHANISMS_ENV_VAR));
   }
 
   private static String setting(final String systemProperty, final String environmentVariable) {
@@ -175,9 +149,6 @@ public final class ConnectionUriBlocklist {
   }
 
   static String findBlockedAuthMechanismProblem(final String connectionString) {
-    if (!isBlockedAuthMechanismsConfigured()) {
-      return findAmbientMechanismProblem(connectionString, allowHostCredentials());
-    }
     Set<String> blockedMechanisms =
         findBlockedAuthMechanisms(connectionString, blockedAuthMechanisms());
     return blockedMechanisms.isEmpty()
@@ -186,25 +157,6 @@ public final class ConnectionUriBlocklist {
             BLOCKED_AUTH_MECHANISM_PROBLEM,
             blockedMechanisms.iterator().next(),
             BLOCKED_AUTH_MECHANISMS_PROPERTY);
-  }
-
-  private static boolean isBlockedAuthMechanismsConfigured() {
-    return setting(BLOCKED_AUTH_MECHANISMS_PROPERTY, BLOCKED_AUTH_MECHANISMS_ENV_VAR) != null;
-  }
-
-  static String findAmbientMechanismProblem(
-      final String connectionString, final boolean allowHostCredentials) {
-    if (allowHostCredentials) {
-      return null;
-    }
-    Set<String> blockedMechanisms =
-        findBlockedAuthMechanisms(connectionString, DEFAULT_BLOCKED_AUTH_MECHANISMS);
-    return blockedMechanisms.isEmpty()
-        ? null
-        : format(
-            AMBIENT_MECHANISM_PROBLEM,
-            blockedMechanisms.iterator().next(),
-            ALLOW_HOST_CREDENTIALS_PROPERTY);
   }
 
   static Set<String> findBlockedAuthMechanisms(

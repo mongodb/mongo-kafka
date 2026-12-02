@@ -37,6 +37,7 @@ import org.apache.kafka.common.config.Config;
 import org.apache.kafka.common.config.ConfigException;
 import org.apache.kafka.common.config.ConfigValue;
 import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
@@ -45,30 +46,35 @@ class ConnectionUriBlocklistTest {
   private static final String CONNECTION_URI = "connection.uri";
   private static final String FILE_READING_OPTIONS =
       "tlsCertificateKeyFile,tlsCertificateKeyFilePassword";
+  private static final String AMBIENT_MECHANISMS = "MONGODB-AWS,MONGODB-OIDC,GSSAPI,MONGODB-X509";
+
+  @BeforeEach
+  void configureWorkerBlocklists() {
+    // Most tests exercise a configured worker; the default tests below clear these first
+    System.setProperty(ConnectionUriBlocklist.BLOCKED_OPTIONS_PROPERTY, FILE_READING_OPTIONS);
+    System.setProperty(ConnectionUriBlocklist.BLOCKED_AUTH_MECHANISMS_PROPERTY, AMBIENT_MECHANISMS);
+  }
 
   @AfterEach
   void clearSettings() {
     System.clearProperty(ConnectionUriBlocklist.BLOCKED_OPTIONS_PROPERTY);
     System.clearProperty(ConnectionUriBlocklist.BLOCKED_AUTH_MECHANISMS_PROPERTY);
-    System.clearProperty(ConnectionUriBlocklist.ALLOW_HOST_CREDENTIALS_PROPERTY);
   }
 
   @Test
-  @DisplayName("Should block connection string options that read host files by default")
-  void testDefaultBlockedOptions() {
+  @DisplayName("Should block nothing unless the administrator opts in")
+  void testBlocklistsAreEmptyByDefault() {
+    System.clearProperty(ConnectionUriBlocklist.BLOCKED_OPTIONS_PROPERTY);
+    System.clearProperty(ConnectionUriBlocklist.BLOCKED_AUTH_MECHANISMS_PROPERTY);
+
+    assertEquals(emptyList(), ConnectionUriBlocklist.blockedOptions());
+    assertEquals(emptyList(), ConnectionUriBlocklist.blockedAuthMechanisms());
     assertEquals(
-        asList("tlsCertificateKeyFile", "tlsCertificateKeyFilePassword"),
-        ConnectionUriBlocklist.blockedOptions());
-    assertBlocked(
-        "mongodb://localhost:27017/?tlsCertificateKeyFile=/etc/passwd", "tlsCertificateKeyFile");
-    assertBlocked(
-        "mongodb://localhost:27017/?tlsCertificateKeyFilePassword=secret",
-        "tlsCertificateKeyFilePassword");
-    assertTrue(
+        "",
         getErrorMessages(
-                validateConnectionUri(
-                    "mongodb://localhost:27017/?tlsCertificateKeyFile=/etc/passwd"))
-            .contains("tlsCertificateKeyFile"));
+            validateConnectionUri(
+                "mongodb://localhost:27017/?authMechanism=MONGODB-AWS"
+                    + "&tlsCertificateKeyFile=/etc/passwd")));
   }
 
   @Test
@@ -117,28 +123,19 @@ class ConnectionUriBlocklistTest {
   }
 
   @Test
-  @DisplayName("Should block the host-credential authentication mechanisms by default")
-  void testDefaultBlockedAuthMechanisms() {
-    assertEquals(
-        asList("MONGODB-AWS", "MONGODB-OIDC", "GSSAPI", "MONGODB-X509"),
-        ConnectionUriBlocklist.blockedAuthMechanisms());
-    assertEquals(
-        blocked("MONGODB-AWS"),
-        ConnectionUriBlocklist.findBlockedAuthMechanisms(
-            "mongodb://localhost:27017/?authMechanism=mongodb-aws",
-            ConnectionUriBlocklist.blockedAuthMechanisms()));
-    assertEquals(
-        emptyBlocked(),
-        ConnectionUriBlocklist.findBlockedAuthMechanisms(
-            "mongodb://localhost:27017/?authMechanism=SCRAM-SHA-256",
-            ConnectionUriBlocklist.blockedAuthMechanisms()));
+  @DisplayName("Should let the administrator block individual authentication mechanisms")
+  void testBlockedAuthMechanisms() {
+    System.setProperty(ConnectionUriBlocklist.BLOCKED_AUTH_MECHANISMS_PROPERTY, "MONGODB-X509");
 
+    assertNull(
+        ConnectionUriBlocklist.findBlockedAuthMechanismProblem(
+            "mongodb://localhost:27017/?authMechanism=MONGODB-AWS"));
     String problem =
         ConnectionUriBlocklist.findBlockedAuthMechanismProblem(
-            "mongodb://localhost:27017/?authMechanism=MONGODB-AWS");
-    assertTrue(problem != null && problem.contains("MONGODB-AWS"), "got: " + problem);
+            "mongodb://localhost:27017/?authMechanism=mongodb-x509");
+    assertTrue(problem != null && problem.contains("MONGODB-X509"), "got: " + problem);
     assertTrue(
-        problem.contains(ConnectionUriBlocklist.ALLOW_HOST_CREDENTIALS_PROPERTY),
+        problem.contains(ConnectionUriBlocklist.BLOCKED_AUTH_MECHANISMS_PROPERTY),
         "expected the remedy setting to be named, got: " + problem);
   }
 
@@ -177,16 +174,16 @@ class ConnectionUriBlocklistTest {
   @DisplayName("Should allow authentication mechanisms that use credentials from the uri")
   void testNonAmbientMechanismsAreAllowed() {
     assertNull(
-        ConnectionUriBlocklist.findAmbientMechanismProblem("mongodb://localhost:27017/", false));
+        ConnectionUriBlocklist.findBlockedAuthMechanismProblem("mongodb://localhost:27017/"));
     assertNull(
-        ConnectionUriBlocklist.findAmbientMechanismProblem(
-            "mongodb://localhost:27017/?authMechanism=SCRAM-SHA-256", false));
+        ConnectionUriBlocklist.findBlockedAuthMechanismProblem(
+            "mongodb://localhost:27017/?authMechanism=SCRAM-SHA-256"));
     assertNull(
-        ConnectionUriBlocklist.findAmbientMechanismProblem(
-            "mongodb://localhost:27017/?authMechanism=DEFAULT", false));
+        ConnectionUriBlocklist.findBlockedAuthMechanismProblem(
+            "mongodb://localhost:27017/?authMechanism=DEFAULT"));
     assertNull(
-        ConnectionUriBlocklist.findAmbientMechanismProblem(
-            "mongodb://localhost:27017/?authMechanism=PLAIN", false));
+        ConnectionUriBlocklist.findBlockedAuthMechanismProblem(
+            "mongodb://localhost:27017/?authMechanism=PLAIN"));
   }
 
   @Test
@@ -240,9 +237,8 @@ class ConnectionUriBlocklistTest {
         "MONGODB-AWS");
     // A blocked first value does not matter when the driver uses a safe last value
     assertNull(
-        ConnectionUriBlocklist.findAmbientMechanismProblem(
-            "mongodb://localhost:27017/?authMechanism=MONGODB-AWS&authMechanism=SCRAM-SHA-256",
-            false));
+        ConnectionUriBlocklist.findBlockedAuthMechanismProblem(
+            "mongodb://localhost:27017/?authMechanism=MONGODB-AWS&authMechanism=SCRAM-SHA-256"));
   }
 
   @Test
@@ -268,9 +264,10 @@ class ConnectionUriBlocklistTest {
                 + ConnectionUriBlocklist.BLOCKED_OPTIONS_PROPERTY
                 + "' Connect worker setting"),
         "expected a single grouped sentence for the options, got: " + errorMessages);
+    // The two options are reported with the plural phrasing, not one at a time
     assertFalse(
-        errorMessages.contains("remove it from"),
-        "expected the plural remedy once, got: " + errorMessages);
+        errorMessages.contains("connection URI option is blocked"),
+        "expected the plural option phrasing, got: " + errorMessages);
   }
 
   @Test
@@ -426,14 +423,12 @@ class ConnectionUriBlocklistTest {
   }
 
   @Test
-  @DisplayName("Should allow ambient mechanisms when the administrator allows host credentials")
-  void testAmbientMechanismsAllowedWithSetting() {
+  @DisplayName("Should allow mechanisms the administrator's blocklist does not name")
+  void testMechanismsAllowedByConfiguredBlocklist() {
     String uri = "mongodb://localhost:27017/?authMechanism=MONGODB-AWS";
-    assertFalse(ConnectionUriBlocklist.allowHostCredentials());
-    assertNull(ConnectionUriBlocklist.findAmbientMechanismProblem(uri, true));
 
-    System.setProperty(ConnectionUriBlocklist.ALLOW_HOST_CREDENTIALS_PROPERTY, "true");
-    assertTrue(ConnectionUriBlocklist.allowHostCredentials());
+    // The configured list replaces the defaults, so MONGODB-AWS is allowed
+    System.setProperty(ConnectionUriBlocklist.BLOCKED_AUTH_MECHANISMS_PROPERTY, "GSSAPI");
     ConnectionUriBlocklist.validateConnectionStringOptions(CONNECTION_URI, uri);
 
     Map<String, String> props = new HashMap<>();
@@ -490,7 +485,7 @@ class ConnectionUriBlocklistTest {
   }
 
   private static void assertAmbient(final String connectionString, final String mechanism) {
-    String problem = ConnectionUriBlocklist.findAmbientMechanismProblem(connectionString, false);
+    String problem = ConnectionUriBlocklist.findBlockedAuthMechanismProblem(connectionString);
     assertTrue(
         problem != null && problem.contains(mechanism),
         "expected " + mechanism + " to be rejected, got: " + problem);

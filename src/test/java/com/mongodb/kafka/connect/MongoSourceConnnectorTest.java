@@ -139,16 +139,26 @@ class MongoSourceConnnectorTest {
     Map<String, String> configs = new HashMap<>();
     configs.put(CONNECTION_URI_CONFIG, uri);
 
-    Config config = sourceConnector.validate(configs);
+    String previous = System.getProperty(ConnectionUriBlocklist.BLOCKED_AUTH_MECHANISMS_PROPERTY);
+    System.setProperty(ConnectionUriBlocklist.BLOCKED_AUTH_MECHANISMS_PROPERTY, "MONGODB-AWS");
+    try {
+      Config config = sourceConnector.validate(configs);
 
-    Optional<ConfigValue> uriValue = ConfigHelper.getConfigByName(config, CONNECTION_URI_CONFIG);
-    assertTrue(uriValue.isPresent());
-    assertFalse(
-        uriValue.get().errorMessages().isEmpty(),
-        "the ambient authentication mechanism should be reported as invalid");
-    assertTrue(
-        uriValue.get().errorMessages().get(0).contains("MONGODB-AWS"),
-        "expected the mechanism to be named, got: " + uriValue.get().errorMessages().get(0));
+      Optional<ConfigValue> uriValue = ConfigHelper.getConfigByName(config, CONNECTION_URI_CONFIG);
+      assertTrue(uriValue.isPresent());
+      assertFalse(
+          uriValue.get().errorMessages().isEmpty(),
+          "the blocked authentication mechanism should be reported as invalid");
+      assertTrue(
+          uriValue.get().errorMessages().get(0).contains("MONGODB-AWS"),
+          "expected the mechanism to be named, got: " + uriValue.get().errorMessages().get(0));
+    } finally {
+      if (previous == null) {
+        System.clearProperty(ConnectionUriBlocklist.BLOCKED_AUTH_MECHANISMS_PROPERTY);
+      } else {
+        System.setProperty(ConnectionUriBlocklist.BLOCKED_AUTH_MECHANISMS_PROPERTY, previous);
+      }
+    }
   }
 
   @Test
@@ -163,22 +173,20 @@ class MongoSourceConnnectorTest {
     // A connector property must not be able to disable the administrator's policy
     configs.put("connection.uri.blocklist", "");
 
-    // The default blocklist is enforced, and connector properties cannot relax it
+    // Nothing is blocked unless the administrator opts in, and connector properties cannot
+    // change that
     List<String> defaultErrors = connectionUriErrors(sourceConnector.validate(configs));
     assertTrue(
-        defaultErrors.stream().anyMatch(m -> m.contains("'tlsCertificateKeyFile'")),
-        "connection.uri should be reported as blocked: " + defaultErrors);
-    assertTrue(
-        defaultErrors.stream().noneMatch(m -> m.contains("'connectTimeoutMS'")),
-        "connectTimeoutMS must not be blocked by default: " + defaultErrors);
+        defaultErrors.stream().noneMatch(m -> m.contains("'tlsCertificateKeyFile'")),
+        "connection.uri must not be reported as blocked by default: " + defaultErrors);
 
-    // The administrator can block additional options
+    // The administrator can opt in to blocking the option
     String previous = System.getProperty(ConnectionUriBlocklist.BLOCKED_OPTIONS_PROPERTY);
-    System.setProperty(ConnectionUriBlocklist.BLOCKED_OPTIONS_PROPERTY, "connectTimeoutMS");
+    System.setProperty(ConnectionUriBlocklist.BLOCKED_OPTIONS_PROPERTY, "tlsCertificateKeyFile");
     try {
       List<String> errors = connectionUriErrors(sourceConnector.validate(configs));
       assertTrue(
-          errors.stream().anyMatch(m -> m.contains("'connectTimeoutMS'")),
+          errors.stream().anyMatch(m -> m.contains("'tlsCertificateKeyFile'")),
           "connection.uri should be reported as blocked: " + errors);
     } finally {
       if (previous == null) {

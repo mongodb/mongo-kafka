@@ -157,54 +157,49 @@ class MongoSinkConfigTest {
   void testConnectionUriBlocklist() {
     assertAll(
         "connection uri blocklist",
-        () -> {
-          // Authentication mechanisms that use the host environment are rejected by default
-          Exception e =
-              assertThrows(
-                  ConfigException.class,
-                  () ->
-                      createSinkConfig(
-                          CONNECTION_URI_CONFIG,
-                          "mongodb://localhost:27017/?authMechanism=MONGODB-AWS"));
-          assertTrue(
-              e.getMessage().contains("MONGODB-AWS"),
-              "expected the mechanism to be named, got: " + e.getMessage());
-          // The mechanism is rejected even with credentials in the uri
-          assertThrows(
-              ConfigException.class,
-              () ->
-                  createSinkConfig(
-                      CONNECTION_URI_CONFIG,
-                      "mongodb://user:pass@localhost:27017/?authMechanism=MONGODB-AWS"));
-        },
         () ->
-            // Host credential mechanisms can be allowed by the worker administrator
+            // Authentication mechanisms can be blocked by the worker administrator
             withSetting(
-                ConnectionUriBlocklist.ALLOW_HOST_CREDENTIALS_PROPERTY,
-                "true",
-                () ->
-                    new MongoSinkConfig(
-                        createConfigMap(
-                            CONNECTION_URI_CONFIG,
-                            "mongodb://localhost:27017/?authMechanism=MONGODB-AWS"))),
+                ConnectionUriBlocklist.BLOCKED_AUTH_MECHANISMS_PROPERTY,
+                "MONGODB-AWS",
+                () -> {
+                  Exception e =
+                      assertThrows(
+                          ConfigException.class,
+                          () ->
+                              createSinkConfig(
+                                  CONNECTION_URI_CONFIG,
+                                  "mongodb://localhost:27017/?authMechanism=MONGODB-AWS"));
+                  assertTrue(
+                      e.getMessage().contains("MONGODB-AWS"),
+                      "expected the mechanism to be named, got: " + e.getMessage());
+                  // The mechanism is rejected even with credentials in the uri
+                  assertThrows(
+                      ConfigException.class,
+                      () ->
+                          createSinkConfig(
+                              CONNECTION_URI_CONFIG,
+                              "mongodb://user:pass@localhost:27017/?authMechanism=MONGODB-AWS"));
+                }),
         () ->
-            // Options that read host files are blocked by default
-            assertThrows(
-                ConfigException.class,
-                () ->
-                    createSinkConfig(
-                        CONNECTION_URI_CONFIG,
-                        "mongodb://localhost:27017/?tlsCertificateKeyFile=/etc/cert.pem")),
+            // Nothing is blocked unless the administrator opts in
+            new MongoSinkConfig(
+                createConfigMap(
+                    CONNECTION_URI_CONFIG,
+                    "mongodb://localhost:27017/?authMechanism=MONGODB-AWS"
+                        + "&tlsCertificateKeyFile=/etc/cert.pem")),
         () ->
-            // The administrator can disable the default blocklist
+            // Options can be blocked by the worker administrator
             withSetting(
                 ConnectionUriBlocklist.BLOCKED_OPTIONS_PROPERTY,
-                "",
+                "tlsCertificateKeyFile",
                 () ->
-                    new MongoSinkConfig(
-                        createConfigMap(
-                            CONNECTION_URI_CONFIG,
-                            "mongodb://localhost:27017/?tlsCertificateKeyFile=/etc/cert.pem"))),
+                    assertThrows(
+                        ConfigException.class,
+                        () ->
+                            createSinkConfig(
+                                CONNECTION_URI_CONFIG,
+                                "mongodb://localhost:27017/?tlsCertificateKeyFile=/etc/cert.pem"))),
         () ->
             // The administrator's blocklist is enforced
             withSetting(
