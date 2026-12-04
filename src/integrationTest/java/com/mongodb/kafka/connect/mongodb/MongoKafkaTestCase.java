@@ -523,7 +523,7 @@ public class MongoKafkaTestCase {
   public Properties createSinkProperties() {
     Properties props = new Properties();
     props.put("connector.class", MongoSinkConnector.class.getName());
-    props.put(MongoSinkConfig.CONNECTION_URI_CONFIG, MONGODB.getConnectionString().toString());
+    props.put(MongoSinkConfig.CONNECTION_URI_CONFIG, MONGODB.getUriString());
     props.put(MongoSinkTopicConfig.DATABASE_CONFIG, MONGODB.getDatabaseName());
     props.put(MongoSinkTopicConfig.COLLECTION_CONFIG, getCollectionName());
     props.put("key.converter", AvroConverter.class.getName());
@@ -544,7 +544,7 @@ public class MongoKafkaTestCase {
   public void addSourceConnector(final Properties overrides) {
     Properties props = new Properties();
     props.put("connector.class", MongoSourceConnector.class.getName());
-    props.put(MongoSourceConfig.CONNECTION_URI_CONFIG, MONGODB.getConnectionString().toString());
+    props.put(MongoSourceConfig.CONNECTION_URI_CONFIG, MONGODB.getUriString());
 
     overrides.forEach(props::put);
     KAFKA.addSourceConnector(props);

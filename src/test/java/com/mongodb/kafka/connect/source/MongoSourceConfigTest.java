@@ -120,7 +120,7 @@ class MongoSourceConfigTest {
                 CLIENT_URI_DEFAULT_SETTINGS, createSourceConfig().getConnectionString().toString()),
         () ->
             assertEquals(
-                CLIENT_URI_AUTH_SETTINGS,
+                "mongodb://<hidden>:<hidden>@localhost:27017,localhost:27018,localhost:27019/kconnect",
                 createSourceConfig(CONNECTION_URI_CONFIG, CLIENT_URI_AUTH_SETTINGS)
                     .getConnectionString()
                     .toString()),
