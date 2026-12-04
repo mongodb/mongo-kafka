@@ -471,7 +471,7 @@ public class CsfleIntegrationTest extends MongoKafkaTestCase {
     @Override
     public void start(final Map<String, String> overrides) {
       HashMap<String, String> props = new HashMap<>();
-      props.put(MongoSinkConfig.CONNECTION_URI_CONFIG, MONGODB.getConnectionString().toString());
+      props.put(MongoSinkConfig.CONNECTION_URI_CONFIG, MONGODB.getUriString());
       props.putAll(overrides);
       wrapped.start(props);
     }

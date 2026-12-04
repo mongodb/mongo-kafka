@@ -497,7 +497,7 @@ public class MongoSinkTaskIntegrationTest extends MongoKafkaTestCase {
     @Override
     public void start(final Map<String, String> overrides) {
       HashMap<String, String> props = new HashMap<>();
-      props.put(MongoSinkConfig.CONNECTION_URI_CONFIG, MONGODB.getConnectionString().toString());
+      props.put(MongoSinkConfig.CONNECTION_URI_CONFIG, MONGODB.getUriString());
       overrides.forEach(props::put);
       wrapped.start(props);
     }

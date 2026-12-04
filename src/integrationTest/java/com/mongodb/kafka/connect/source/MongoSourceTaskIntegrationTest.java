@@ -1436,7 +1436,7 @@ public class MongoSourceTaskIntegrationTest extends MongoKafkaTestCase {
     @Override
     public void start(final Map<String, String> overrides) {
       HashMap<String, String> props = new HashMap<>();
-      props.put(MongoSourceConfig.CONNECTION_URI_CONFIG, MONGODB.getConnectionString().toString());
+      props.put(MongoSourceConfig.CONNECTION_URI_CONFIG, MONGODB.getUriString());
       props.putAll(overrides);
       wrapped.start(props);
     }

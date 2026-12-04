@@ -88,12 +88,19 @@ public class MongoDBHelper
 
   public ConnectionString getConnectionString() {
     if (connectionString == null) {
-      String mongoURIProperty = System.getProperty(URI_SYSTEM_PROPERTY_NAME);
-      String mongoURIString =
-          mongoURIProperty == null || mongoURIProperty.isEmpty() ? DEFAULT_URI : mongoURIProperty;
-      connectionString = new ConnectionString(mongoURIString);
+      connectionString = new ConnectionString(getUriString());
       LOGGER.info("Connecting to: '{}'", connectionString);
     }
     return connectionString;
+  }
+
+  /**
+   * Returns the raw test uri from the {@code org.mongodb.test.uri} system property. Unlike {@link
+   * ConnectionString#toString()}, this is not masked and so is safe to use as a {@code
+   * connection.uri} value when configuring connectors.
+   */
+  public String getUriString() {
+    String mongoURIProperty = System.getProperty(URI_SYSTEM_PROPERTY_NAME);
+    return mongoURIProperty == null || mongoURIProperty.isEmpty() ? DEFAULT_URI : mongoURIProperty;
   }
 }
