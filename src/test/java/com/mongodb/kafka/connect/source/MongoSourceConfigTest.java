@@ -95,6 +95,7 @@ import com.mongodb.kafka.connect.source.MongoSourceConfig.StartupConfig.CopyExis
 import com.mongodb.kafka.connect.source.MongoSourceConfig.StartupConfig.StartupMode;
 import com.mongodb.kafka.connect.source.topic.mapping.DefaultTopicMapper;
 import com.mongodb.kafka.connect.source.topic.mapping.TestTopicMapper;
+import com.mongodb.kafka.connect.util.ConnectionUriBlocklist;
 
 import com.github.jcustenborder.kafka.connect.utils.config.MarkdownFormatter;
 
@@ -125,6 +126,101 @@ class MongoSourceConfigTest {
                     .getConnectionString()
                     .toString()),
         () -> assertInvalid(CONNECTION_URI_CONFIG, "invalid connection string"));
+  }
+
+  @Test
+  @DisplayName("test connection uri blocklist")
+  void testConnectionUriBlocklist() {
+    assertAll(
+        "connection uri blocklist",
+        () -> {
+          // Authentication mechanisms that use the host environment are rejected by default
+          Exception e =
+              assertThrows(
+                  ConfigException.class,
+                  () ->
+                      createSourceConfig(
+                          CONNECTION_URI_CONFIG,
+                          "mongodb://localhost:27017/?authMechanism=MONGODB-AWS"));
+          assertTrue(
+              e.getMessage().contains("MONGODB-AWS"),
+              "expected the mechanism to be named, got: " + e.getMessage());
+          // The mechanism is rejected even with credentials in the uri
+          assertThrows(
+              ConfigException.class,
+              () ->
+                  createSourceConfig(
+                      CONNECTION_URI_CONFIG,
+                      "mongodb://user:pass@localhost:27017/?authMechanism=MONGODB-AWS"));
+        },
+        () ->
+            // Host credential mechanisms can be allowed by the worker administrator
+            withSetting(
+                ConnectionUriBlocklist.ALLOW_HOST_CREDENTIALS_PROPERTY,
+                "true",
+                () ->
+                    new MongoSourceConfig(
+                        createConfigMap(
+                            CONNECTION_URI_CONFIG,
+                            "mongodb://localhost:27017/?authMechanism=MONGODB-AWS"))),
+        () ->
+            // Options that read host files are blocked by default
+            assertThrows(
+                ConfigException.class,
+                () ->
+                    createSourceConfig(
+                        CONNECTION_URI_CONFIG,
+                        "mongodb://localhost:27017/?tlsCertificateKeyFile=/etc/cert.pem")),
+        () ->
+            // The administrator can disable the default blocklist
+            withSetting(
+                ConnectionUriBlocklist.BLOCKED_OPTIONS_PROPERTY,
+                "",
+                () ->
+                    new MongoSourceConfig(
+                        createConfigMap(
+                            CONNECTION_URI_CONFIG,
+                            "mongodb://localhost:27017/?tlsCertificateKeyFile=/etc/cert.pem"))),
+        () ->
+            // The administrator's blocklist is enforced
+            withSetting(
+                ConnectionUriBlocklist.BLOCKED_OPTIONS_PROPERTY,
+                "replicaSet",
+                () ->
+                    assertThrows(
+                        ConfigException.class,
+                        () ->
+                            new MongoSourceConfig(
+                                createConfigMap(
+                                    CONNECTION_URI_CONFIG,
+                                    "mongodb://localhost:27017/?replicaSet=rs0")))),
+        () ->
+            // Connector properties cannot disable the administrator's blocklist
+            withSetting(
+                ConnectionUriBlocklist.BLOCKED_OPTIONS_PROPERTY,
+                "replicaSet",
+                () -> {
+                  Map<String, String> configMap =
+                      createConfigMap(
+                          CONNECTION_URI_CONFIG, "mongodb://localhost:27017/?replicaSet=rs0");
+                  configMap.put("connection.uri.blocklist", "");
+                  assertThrows(ConfigException.class, () -> new MongoSourceConfig(configMap));
+                }));
+  }
+
+  private static void withSetting(
+      final String property, final String value, final Runnable action) {
+    String previous = System.getProperty(property);
+    System.setProperty(property, value);
+    try {
+      action.run();
+    } finally {
+      if (previous == null) {
+        System.clearProperty(property);
+      } else {
+        System.setProperty(property, previous);
+      }
+    }
   }
 
   @Test

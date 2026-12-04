@@ -37,6 +37,7 @@ import org.junit.jupiter.api.Test;
 import com.mongodb.kafka.connect.source.MongoSourceConfig;
 import com.mongodb.kafka.connect.source.MongoSourceTask;
 import com.mongodb.kafka.connect.util.ConfigHelper;
+import com.mongodb.kafka.connect.util.ConnectionUriBlocklist;
 
 class MongoSourceConnnectorTest {
 
@@ -127,5 +128,70 @@ class MongoSourceConnnectorTest {
         ConfigHelper.getConfigByName(config, HEARTBEAT_INTERVAL_MS_CONFIG);
     assertTrue(heartbeatValue.isPresent());
     assertFalse(heartbeatValue.get().errorMessages().isEmpty());
+  }
+
+  @Test
+  @DisplayName("Should reject blocked connection.uri options in the validate() response")
+  void testValidateRejectsBlockedConnectionUriOptions() {
+    MongoSourceConnector sourceConnector = new MongoSourceConnector();
+
+    String uri = "mongodb://fake-mongod:27017/?authMechanism=MONGODB-AWS";
+    Map<String, String> configs = new HashMap<>();
+    configs.put(CONNECTION_URI_CONFIG, uri);
+
+    Config config = sourceConnector.validate(configs);
+
+    Optional<ConfigValue> uriValue = ConfigHelper.getConfigByName(config, CONNECTION_URI_CONFIG);
+    assertTrue(uriValue.isPresent());
+    assertFalse(
+        uriValue.get().errorMessages().isEmpty(),
+        "the ambient authentication mechanism should be reported as invalid");
+    assertTrue(
+        uriValue.get().errorMessages().get(0).contains("MONGODB-AWS"),
+        "expected the mechanism to be named, got: " + uriValue.get().errorMessages().get(0));
+  }
+
+  @Test
+  @DisplayName("Should enforce the worker administrator's connection.uri blocklist")
+  void testValidateEnforcesAdministratorBlocklist() {
+    MongoSourceConnector sourceConnector = new MongoSourceConnector();
+    String uri =
+        "mongodb://localhost:27017/?tlsCertificateKeyFile=/etc/cert.pem&connectTimeoutMS=300";
+
+    Map<String, String> configs = new HashMap<>();
+    configs.put(CONNECTION_URI_CONFIG, uri);
+    // A connector property must not be able to disable the administrator's policy
+    configs.put("connection.uri.blocklist", "");
+
+    // The default blocklist is enforced, and connector properties cannot relax it
+    List<String> defaultErrors = connectionUriErrors(sourceConnector.validate(configs));
+    assertTrue(
+        defaultErrors.stream().anyMatch(m -> m.contains("'tlsCertificateKeyFile'")),
+        "connection.uri should be reported as blocked: " + defaultErrors);
+    assertTrue(
+        defaultErrors.stream().noneMatch(m -> m.contains("'connectTimeoutMS'")),
+        "connectTimeoutMS must not be blocked by default: " + defaultErrors);
+
+    // The administrator can block additional options
+    String previous = System.getProperty(ConnectionUriBlocklist.BLOCKED_OPTIONS_PROPERTY);
+    System.setProperty(ConnectionUriBlocklist.BLOCKED_OPTIONS_PROPERTY, "connectTimeoutMS");
+    try {
+      List<String> errors = connectionUriErrors(sourceConnector.validate(configs));
+      assertTrue(
+          errors.stream().anyMatch(m -> m.contains("'connectTimeoutMS'")),
+          "connection.uri should be reported as blocked: " + errors);
+    } finally {
+      if (previous == null) {
+        System.clearProperty(ConnectionUriBlocklist.BLOCKED_OPTIONS_PROPERTY);
+      } else {
+        System.setProperty(ConnectionUriBlocklist.BLOCKED_OPTIONS_PROPERTY, previous);
+      }
+    }
+  }
+
+  private static List<String> connectionUriErrors(final Config config) {
+    Optional<ConfigValue> uriValue = ConfigHelper.getConfigByName(config, CONNECTION_URI_CONFIG);
+    assertTrue(uriValue.isPresent());
+    return uriValue.get().errorMessages();
   }
 }
