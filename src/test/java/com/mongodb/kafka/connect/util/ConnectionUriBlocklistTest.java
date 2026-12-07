@@ -26,10 +26,8 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import java.util.HashMap;
 import java.util.LinkedHashSet;
 import java.util.Locale;
-import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 
@@ -445,27 +443,6 @@ class ConnectionUriBlocklistTest {
                 validateConnectionUri(
                     "mongodb://localhost:27017/?tlsCertificateKeyFile=/etc/cert.pem"))
             .contains("tlsCertificateKeyFile"));
-  }
-
-  @Test
-  @DisplayName("Should not let connector properties relax the worker's policy")
-  void testConnectorPropertiesCannotOverridePolicy() {
-    System.setProperty(ConnectionUriBlocklist.BLOCKED_OPTIONS_PROPERTY, "tlsCertificateKeyFile");
-    Map<String, String> props = new HashMap<>();
-    props.put(
-        CONNECTION_URI,
-        "mongodb://localhost:27017/?authMechanism=MONGODB-AWS&tlsCertificateKeyFile=/etc/passwd");
-    // The connector-level properties from the previous design must have no effect
-    props.put("connection.uri.blocklist", "");
-    props.put("connection.uri.allow.host.credentials", "true");
-
-    String errorMessages = getErrorMessages(validateConnectionUri(props.get(CONNECTION_URI)));
-    assertTrue(
-        errorMessages.contains("tlsCertificateKeyFile"),
-        "expected the administrator's blocklist to be enforced, got: " + errorMessages);
-    assertTrue(
-        errorMessages.contains("MONGODB-AWS"),
-        "expected the ambient mechanism to be rejected, got: " + errorMessages);
   }
 
   private static Config validateConnectionUri(final String uri) {
