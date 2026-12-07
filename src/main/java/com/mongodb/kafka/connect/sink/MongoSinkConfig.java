@@ -167,8 +167,6 @@ public class MongoSinkConfig extends AbstractConfig {
           format("Must configure one of %s or %s", TOPICS_CONFIG, TOPICS_REGEX_CONFIG));
     }
 
-    ConnectionUriBlocklist.validateConnectionStringOptions(
-        CONNECTION_URI_CONFIG, getPassword(CONNECTION_URI_CONFIG).value());
     connectionString = new ConnectionString(getPassword(CONNECTION_URI_CONFIG).value());
     topicSinkConnectorConfigMap =
         new ConcurrentHashMap<>(
@@ -364,7 +362,8 @@ public class MongoSinkConfig extends AbstractConfig {
         CONNECTION_URI_CONFIG,
         Type.PASSWORD,
         CONNECTION_URI_DEFAULT,
-        errorCheckingPasswordValueValidator("A valid connection string", ConnectionString::new),
+        errorCheckingPasswordValueValidator("A valid connection string", ConnectionString::new)
+            .and(ConnectionUriBlocklist.connectionUriValidator()),
         Importance.HIGH,
         CONNECTION_URI_DOC,
         group,

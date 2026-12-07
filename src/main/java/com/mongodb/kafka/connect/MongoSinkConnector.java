@@ -40,7 +40,6 @@ import com.mongodb.kafka.connect.sink.MongoSinkConfig;
 import com.mongodb.kafka.connect.sink.MongoSinkTask;
 import com.mongodb.kafka.connect.sink.MongoSinkTopicConfig;
 import com.mongodb.kafka.connect.util.ConfigHelper;
-import com.mongodb.kafka.connect.util.ConnectionUriBlocklist;
 
 public class MongoSinkConnector extends SinkConnector {
   private static final List<String> REQUIRED_SINK_ACTIONS = asList("insert", "update", "remove");
@@ -86,9 +85,7 @@ public class MongoSinkConnector extends SinkConnector {
     try {
       sinkConfig = new MongoSinkConfig(connectorConfigs);
     } catch (Exception e) {
-      final Config config = super.validate(connectorConfigs);
-      ConnectionUriBlocklist.validate(connectorConfigs, config);
-      return config;
+      return super.validate(connectorConfigs);
     }
 
     final Map<String, String> resolvedConnectorConfigs =
@@ -96,10 +93,6 @@ public class MongoSinkConnector extends SinkConnector {
 
     final Config tempConfig = super.validate(resolvedConnectorConfigs);
     final Config config = ConfigHelper.evaluateConfigValues(tempConfig, sinkConfig);
-
-    if (ConnectionUriBlocklist.validate(sinkConfig, config)) {
-      return config;
-    }
 
     validateCanConnect(sinkConfig, config, CONNECTION_URI_CONFIG)
         .ifPresent(

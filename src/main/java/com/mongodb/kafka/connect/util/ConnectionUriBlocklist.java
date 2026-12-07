@@ -16,7 +16,6 @@
 
 package com.mongodb.kafka.connect.util;
 
-import static com.mongodb.kafka.connect.util.ConfigHelper.getConfigByName;
 import static java.lang.String.format;
 import static java.util.Collections.emptyList;
 import static java.util.Locale.ROOT;
@@ -29,12 +28,10 @@ import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
-import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
 
-import org.apache.kafka.common.config.AbstractConfig;
-import org.apache.kafka.common.config.Config;
+import org.apache.kafka.common.config.ConfigDef;
 import org.apache.kafka.common.config.types.Password;
 
 public final class ConnectionUriBlocklist {
@@ -60,15 +57,16 @@ public final class ConnectionUriBlocklist {
       "The %s connection URI options are blocked by the '%s' Connect worker setting. An "
           + "administrator can change that setting to allow them.";
 
-  public static boolean validate(final AbstractConfig connectorConfig, final Config config) {
-    String connectionString = connectorConfig.getPassword(CONNECTION_URI_CONFIG).value();
-    return addErrorMessagesIfInvalid(connectionString, config);
-  }
-
-  public static boolean validate(
-      final Map<String, String> connectorProperties, final Config config) {
-    String connectionString = connectorProperties.getOrDefault(CONNECTION_URI_CONFIG, "");
-    return addErrorMessagesIfInvalid(connectionString, config);
+  /**
+   * A {@link ConfigDef.Validator} for {@code connection.uri} that rejects connection URIs
+   * containing blocked options or authentication mechanisms. It runs both when the config is
+   * instantiated (failing connector and task startup) and during {@code validate()} (reporting the
+   * problem as a configuration error).
+   */
+  public static Validators.ValidatorWithOperators connectionUriValidator() {
+    return Validators.withPasswordDef(
+        "Connection uri must not contain blocked options or authentication mechanisms",
+        (name, value) -> validateConnectionStringOptions(name, (String) value));
   }
 
   public static void validateConnectionStringOptions(
@@ -101,22 +99,6 @@ public final class ConnectionUriBlocklist {
         .map(String::trim)
         .filter(s -> !s.isEmpty())
         .collect(Collectors.toList());
-  }
-
-  private static boolean addErrorMessagesIfInvalid(
-      final String connectionString, final Config config) {
-    List<String> problems = findProblems(connectionString, blockedOptions());
-    if (problems.isEmpty()) {
-      return false;
-    }
-    String errorMessage = String.join(" ", problems);
-    getConfigByName(config, CONNECTION_URI_CONFIG)
-        .filter(
-            connectionUriConfigValue ->
-                !connectionUriConfigValue.errorMessages().contains(errorMessage))
-        .ifPresent(
-            connectionUriConfigValue -> connectionUriConfigValue.addErrorMessage(errorMessage));
-    return true;
   }
 
   private static List<String> findProblems(

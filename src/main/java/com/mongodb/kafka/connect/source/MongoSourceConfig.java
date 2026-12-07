@@ -776,8 +776,6 @@ public class MongoSourceConfig extends AbstractConfig {
 
   private MongoSourceConfig(final Map<?, ?> originals, final boolean validateAll) {
     super(CONFIG, originals, false);
-    ConnectionUriBlocklist.validateConnectionStringOptions(
-        CONNECTION_URI_CONFIG, getPassword(CONNECTION_URI_CONFIG).value());
     connectionString = new ConnectionString(getPassword(CONNECTION_URI_CONFIG).value());
 
     if (validateAll) {
@@ -1001,7 +999,8 @@ public class MongoSourceConfig extends AbstractConfig {
         CONNECTION_URI_CONFIG,
         Type.PASSWORD,
         CONNECTION_URI_DEFAULT,
-        errorCheckingPasswordValueValidator("A valid connection string", ConnectionString::new),
+        errorCheckingPasswordValueValidator("A valid connection string", ConnectionString::new)
+            .and(ConnectionUriBlocklist.connectionUriValidator()),
         Importance.HIGH,
         CONNECTION_URI_DOC,
         group,

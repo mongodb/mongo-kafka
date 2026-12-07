@@ -18,8 +18,9 @@
 
 package com.mongodb.kafka.connect;
 
-import static com.mongodb.kafka.connect.source.MongoSourceConfig.CONNECTION_URI_CONFIG;
-import static com.mongodb.kafka.connect.source.MongoSourceConfig.HEARTBEAT_INTERVAL_MS_CONFIG;
+import static com.mongodb.kafka.connect.sink.MongoSinkConfig.CONNECTION_URI_CONFIG;
+import static com.mongodb.kafka.connect.sink.MongoSinkConfig.TOPICS_CONFIG;
+import static com.mongodb.kafka.connect.sink.MongoSinkConfig.TOPICS_REGEX_CONFIG;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -28,47 +29,49 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.stream.IntStream;
 
 import org.apache.kafka.common.config.Config;
 import org.apache.kafka.common.config.ConfigValue;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
-import com.mongodb.kafka.connect.source.MongoSourceConfig;
-import com.mongodb.kafka.connect.source.MongoSourceTask;
+import com.mongodb.kafka.connect.sink.MongoSinkConfig;
+import com.mongodb.kafka.connect.sink.MongoSinkTask;
 import com.mongodb.kafka.connect.util.ConfigHelper;
 import com.mongodb.kafka.connect.util.ConnectionUriBlocklist;
+import com.mongodb.kafka.connect.util.SystemProperties;
 
-class MongoSourceConnnectorTest {
+class MongoSinkConnectorTest {
 
   @Test
   @DisplayName("Should return the expected version")
   void testVersion() {
-    MongoSourceConnector sourceConnector = new MongoSourceConnector();
+    MongoSinkConnector sinkConnector = new MongoSinkConnector();
 
-    assertEquals(Versions.VERSION, sourceConnector.version());
+    assertEquals(Versions.VERSION, sinkConnector.version());
   }
 
   @Test
   @DisplayName("test task class")
   void testTaskClass() {
-    MongoSourceConnector sourceConnector = new MongoSourceConnector();
+    MongoSinkConnector sinkConnector = new MongoSinkConnector();
 
-    assertEquals(MongoSourceTask.class, sourceConnector.taskClass());
+    assertEquals(MongoSinkTask.class, sinkConnector.taskClass());
   }
 
   @Test
   @DisplayName("test task configs")
   void testConfig() {
-    MongoSourceConnector sourceConnector = new MongoSourceConnector();
+    MongoSinkConnector sinkConnector = new MongoSinkConnector();
 
-    assertEquals(MongoSourceConfig.CONFIG, sourceConnector.config());
+    assertEquals(MongoSinkConfig.CONFIG, sinkConnector.config());
   }
 
   @Test
   @DisplayName("test task configs")
   void testTaskConfigs() {
-    MongoSourceConnector sourceConnector = new MongoSourceConnector();
+    MongoSinkConnector sinkConnector = new MongoSinkConnector();
     Map<String, String> configMap =
         new HashMap<String, String>() {
           {
@@ -76,23 +79,24 @@ class MongoSourceConnnectorTest {
             put("b", "2");
           }
         };
-    sourceConnector.start(configMap);
-    List<Map<String, String>> taskConfigs = sourceConnector.taskConfigs(100);
+    sinkConnector.start(configMap);
+    List<Map<String, String>> taskConfigs = sinkConnector.taskConfigs(10);
 
-    assertEquals(1, taskConfigs.size());
-    assertEquals(configMap, taskConfigs.get(0));
+    assertEquals(10, taskConfigs.size());
+    IntStream.range(0, 10).boxed().forEach(i -> assertEquals(configMap, taskConfigs.get(1)));
   }
 
   @Test
   @DisplayName("Should not expose resolved secrets in the validate() response for invalid configs")
   void testValidateMasksResolvedSecrets() {
-    MongoSourceConnector sourceConnector = new MongoSourceConnector();
+    MongoSinkConnector sinkConnector = new MongoSinkConnector();
 
     String secret = "user=alice password=super-secret-hunter2";
     Map<String, String> configs = new HashMap<>();
     configs.put(CONNECTION_URI_CONFIG, secret);
+    configs.put(TOPICS_CONFIG, "orders");
 
-    Config config = sourceConnector.validate(configs);
+    Config config = sinkConnector.validate(configs);
 
     ValidateAssertions.assertSecretAbsent(config, secret);
 
@@ -101,19 +105,22 @@ class MongoSourceConnnectorTest {
     assertTrue(uri.isPresent());
     assertFalse(
         uri.get().errorMessages().isEmpty(), "connection.uri should still be reported as invalid");
+    assertTrue(
+        uri.get().errorMessages().get(0).contains("[hidden]"),
+        "error message should show the masked placeholder, got: " + uri.get().errorMessages());
   }
 
   @Test
   @DisplayName("Should not flag a valid connection.uri when an unrelated config is invalid")
   void testValidateDoesNotFlagValidConnectionUri() {
-    MongoSourceConnector sourceConnector = new MongoSourceConnector();
+    MongoSinkConnector sinkConnector = new MongoSinkConnector();
 
     String uri = "mongodb://user:uri-secret-pw@localhost:27017/?connectTimeoutMS=300";
     Map<String, String> configs = new HashMap<>();
     configs.put(CONNECTION_URI_CONFIG, uri);
-    configs.put(HEARTBEAT_INTERVAL_MS_CONFIG, "not-a-number");
+    configs.put(TOPICS_REGEX_CONFIG, "[");
 
-    Config config = sourceConnector.validate(configs);
+    Config config = sinkConnector.validate(configs);
 
     Optional<ConfigValue> uriValue = ConfigHelper.getConfigByName(config, CONNECTION_URI_CONFIG);
     assertTrue(uriValue.isPresent());
@@ -124,77 +131,72 @@ class MongoSourceConnnectorTest {
     ValidateAssertions.assertSecretAbsent(config, "uri-secret-pw");
 
     // The unrelated failure is still surfaced.
-    Optional<ConfigValue> heartbeatValue =
-        ConfigHelper.getConfigByName(config, HEARTBEAT_INTERVAL_MS_CONFIG);
-    assertTrue(heartbeatValue.isPresent());
-    assertFalse(heartbeatValue.get().errorMessages().isEmpty());
+    Optional<ConfigValue> regexValue = ConfigHelper.getConfigByName(config, TOPICS_REGEX_CONFIG);
+    assertTrue(regexValue.isPresent());
+    assertFalse(regexValue.get().errorMessages().isEmpty());
+    assertTrue(
+        regexValue.get().errorMessages().get(0).contains("Invalid regex"),
+        "expected a regex validation error, got: " + regexValue.get().errorMessages());
   }
 
   @Test
   @DisplayName("Should reject blocked connection.uri options in the validate() response")
   void testValidateRejectsBlockedConnectionUriOptions() {
-    MongoSourceConnector sourceConnector = new MongoSourceConnector();
+    MongoSinkConnector sinkConnector = new MongoSinkConnector();
 
     String uri = "mongodb://fake-mongod:27017/?authMechanism=MONGODB-AWS";
     Map<String, String> configs = new HashMap<>();
     configs.put(CONNECTION_URI_CONFIG, uri);
+    configs.put(TOPICS_CONFIG, "orders");
 
-    String previous = System.getProperty(ConnectionUriBlocklist.BLOCKED_AUTH_MECHANISMS_PROPERTY);
-    System.setProperty(ConnectionUriBlocklist.BLOCKED_AUTH_MECHANISMS_PROPERTY, "MONGODB-AWS");
-    try {
-      Config config = sourceConnector.validate(configs);
+    SystemProperties.with(
+        ConnectionUriBlocklist.BLOCKED_AUTH_MECHANISMS_PROPERTY,
+        "MONGODB-AWS",
+        () -> {
+          Config config = sinkConnector.validate(configs);
 
-      Optional<ConfigValue> uriValue = ConfigHelper.getConfigByName(config, CONNECTION_URI_CONFIG);
-      assertTrue(uriValue.isPresent());
-      assertFalse(
-          uriValue.get().errorMessages().isEmpty(),
-          "the blocked authentication mechanism should be reported as invalid");
-      assertTrue(
-          uriValue.get().errorMessages().get(0).contains("MONGODB-AWS"),
-          "expected the mechanism to be named, got: " + uriValue.get().errorMessages().get(0));
-    } finally {
-      if (previous == null) {
-        System.clearProperty(ConnectionUriBlocklist.BLOCKED_AUTH_MECHANISMS_PROPERTY);
-      } else {
-        System.setProperty(ConnectionUriBlocklist.BLOCKED_AUTH_MECHANISMS_PROPERTY, previous);
-      }
-    }
+          Optional<ConfigValue> uriValue =
+              ConfigHelper.getConfigByName(config, CONNECTION_URI_CONFIG);
+          assertTrue(uriValue.isPresent());
+          assertFalse(
+              uriValue.get().errorMessages().isEmpty(),
+              "the blocked authentication mechanism should be reported as invalid");
+          assertTrue(
+              uriValue.get().errorMessages().get(0).contains("MONGODB-AWS"),
+              "expected the mechanism to be named, got: " + uriValue.get().errorMessages().get(0));
+        });
   }
 
   @Test
   @DisplayName("Should enforce the worker administrator's connection.uri blocklist")
   void testValidateEnforcesAdministratorBlocklist() {
-    MongoSourceConnector sourceConnector = new MongoSourceConnector();
+    MongoSinkConnector sinkConnector = new MongoSinkConnector();
     String uri =
         "mongodb://localhost:27017/?tlsCertificateKeyFile=/etc/cert.pem&connectTimeoutMS=300";
 
     Map<String, String> configs = new HashMap<>();
     configs.put(CONNECTION_URI_CONFIG, uri);
+    configs.put(TOPICS_CONFIG, "orders");
     // A connector property must not be able to disable the administrator's policy
     configs.put("connection.uri.blocklist", "");
 
     // Nothing is blocked unless the administrator opts in, and connector properties cannot
     // change that
-    List<String> defaultErrors = connectionUriErrors(sourceConnector.validate(configs));
+    List<String> defaultErrors = connectionUriErrors(sinkConnector.validate(configs));
     assertTrue(
         defaultErrors.stream().noneMatch(m -> m.contains("'tlsCertificateKeyFile'")),
         "connection.uri must not be reported as blocked by default: " + defaultErrors);
 
     // The administrator can opt in to blocking the option
-    String previous = System.getProperty(ConnectionUriBlocklist.BLOCKED_OPTIONS_PROPERTY);
-    System.setProperty(ConnectionUriBlocklist.BLOCKED_OPTIONS_PROPERTY, "tlsCertificateKeyFile");
-    try {
-      List<String> errors = connectionUriErrors(sourceConnector.validate(configs));
-      assertTrue(
-          errors.stream().anyMatch(m -> m.contains("'tlsCertificateKeyFile'")),
-          "connection.uri should be reported as blocked: " + errors);
-    } finally {
-      if (previous == null) {
-        System.clearProperty(ConnectionUriBlocklist.BLOCKED_OPTIONS_PROPERTY);
-      } else {
-        System.setProperty(ConnectionUriBlocklist.BLOCKED_OPTIONS_PROPERTY, previous);
-      }
-    }
+    SystemProperties.with(
+        ConnectionUriBlocklist.BLOCKED_OPTIONS_PROPERTY,
+        "tlsCertificateKeyFile",
+        () -> {
+          List<String> errors = connectionUriErrors(sinkConnector.validate(configs));
+          assertTrue(
+              errors.stream().anyMatch(m -> m.contains("'tlsCertificateKeyFile'")),
+              "connection.uri should be reported as blocked: " + errors);
+        });
   }
 
   private static List<String> connectionUriErrors(final Config config) {

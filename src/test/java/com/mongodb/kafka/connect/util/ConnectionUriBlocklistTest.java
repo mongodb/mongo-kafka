@@ -34,6 +34,7 @@ import java.util.Optional;
 import java.util.Set;
 
 import org.apache.kafka.common.config.Config;
+import org.apache.kafka.common.config.ConfigDef;
 import org.apache.kafka.common.config.ConfigException;
 import org.apache.kafka.common.config.ConfigValue;
 import org.junit.jupiter.api.AfterEach;
@@ -242,6 +243,20 @@ class ConnectionUriBlocklistTest {
   }
 
   @Test
+  @DisplayName("Should report a blocked option present at any position, even when overridden")
+  void testBlockedOptionsAreReportedForAnyOccurrence() {
+    // Unlike authMechanism, where the driver's last-value-wins behavior is mirrored, any
+    // occurrence of a blocked option is reported. This deliberately over-blocks relative to the
+    // driver: the administrator's policy must not be defeated by repeating an option, even
+    // though the driver itself would apply only the last value.
+    assertEquals(
+        blocked("replicaSet"),
+        ConnectionUriBlocklist.findBlockedOptions(
+            "mongodb://localhost:27017/?replicaSet=rs0&replicaSet=other",
+            singletonList("replicaSet")));
+  }
+
+  @Test
   @DisplayName("Should report multiple problems together")
   void testMultipleProblemsReportedTogether() {
     System.setProperty(ConnectionUriBlocklist.BLOCKED_OPTIONS_PROPERTY, FILE_READING_OPTIONS);
@@ -298,12 +313,15 @@ class ConnectionUriBlocklistTest {
   }
 
   @Test
-  @DisplayName("Should match option names the way the driver does on Turkish locales")
+  @DisplayName("Should also match locale-confused option names on non-ROOT locales")
   void testOptionNamesOnTurkishLocale() {
     Locale previous = Locale.getDefault();
     Locale.setDefault(new Locale("tr", "TR"));
     try {
-      // U+0130 (İ) lowercases to 'i' under the Turkish locale, which is how the driver sees it
+      // The driver normalizes option names with Locale.ROOT and only warns about unrecognized
+      // names, so under a Turkish locale it would silently ignore a name containing U+0130 (İ).
+      // Matching under the default locale as well means such names are rejected instead of
+      // being silently ignored - deliberately over-blocking for safety.
       assertBlocked(
           "mongodb://localhost:27017/?TLSCERTİFİCATEKEYFİLE=/etc/passwd", "TLSCERTİFİCATEKEYFİLE");
       assertAmbient("mongodb://localhost:27017/?AUTHMECHANİSM=MONGODB-AWS", "MONGODB-AWS");
@@ -408,18 +426,18 @@ class ConnectionUriBlocklistTest {
   @DisplayName("Should respect the system property blocklist")
   void testValidateRawPropertiesWithBlockedOptions() {
     System.setProperty(ConnectionUriBlocklist.BLOCKED_OPTIONS_PROPERTY, "connectTimeoutMS");
-    Map<String, String> props = new HashMap<>();
-    props.put(CONNECTION_URI, "mongodb://localhost:27017/?proxyHost=attacker.example");
-    Config config = new Config(singletonList(new ConfigValue(CONNECTION_URI)));
-    ConnectionUriBlocklist.validate(props, config);
-    assertEquals("", getErrorMessages(config));
+    assertEquals(
+        "",
+        getErrorMessages(
+            validateConnectionUri("mongodb://localhost:27017/?proxyHost=attacker.example")));
 
-    props.put(CONNECTION_URI, "mongodb://localhost:27017/?connectTimeoutMS=1000");
-    config = new Config(singletonList(new ConfigValue(CONNECTION_URI)));
-    ConnectionUriBlocklist.validate(props, config);
+    String errorMessages =
+        getErrorMessages(validateConnectionUri("mongodb://localhost:27017/?connectTimeoutMS=1000"));
     assertTrue(
-        getErrorMessages(config).contains("connectTimeoutMS"),
-        "expected the blocked option to be applied, got: " + getErrorMessages(config));
+        errorMessages.contains(
+            "The 'connectTimeoutMS' connection URI option is blocked by the '"
+                + ConnectionUriBlocklist.BLOCKED_OPTIONS_PROPERTY),
+        "expected the blocked option to be applied, got: " + errorMessages);
   }
 
   @Test
@@ -430,23 +448,15 @@ class ConnectionUriBlocklistTest {
     // The configured list replaces the defaults, so MONGODB-AWS is allowed
     System.setProperty(ConnectionUriBlocklist.BLOCKED_AUTH_MECHANISMS_PROPERTY, "GSSAPI");
     ConnectionUriBlocklist.validateConnectionStringOptions(CONNECTION_URI, uri);
-
-    Map<String, String> props = new HashMap<>();
-    props.put(CONNECTION_URI, uri);
-    Config config = new Config(singletonList(new ConfigValue(CONNECTION_URI)));
-    assertFalse(ConnectionUriBlocklist.validate(props, config));
-    assertEquals("", getErrorMessages(config));
+    assertEquals("", getErrorMessages(validateConnectionUri(uri)));
 
     // Blocked options are still enforced
     System.setProperty(ConnectionUriBlocklist.BLOCKED_OPTIONS_PROPERTY, "tlsCertificateKeyFile");
-    Config blockedConfig = new Config(singletonList(new ConfigValue(CONNECTION_URI)));
-    Map<String, String> propsWithBlockedOption = new HashMap<>(props);
-    propsWithBlockedOption.put(
-        CONNECTION_URI, "mongodb://localhost:27017/?tlsCertificateKeyFile=/etc/cert.pem");
-    assertTrue(ConnectionUriBlocklist.validate(propsWithBlockedOption, blockedConfig));
     assertTrue(
-        getErrorMessages(blockedConfig).contains("tlsCertificateKeyFile"),
-        "expected the blocked option to be reported, got: " + getErrorMessages(blockedConfig));
+        getErrorMessages(
+                validateConnectionUri(
+                    "mongodb://localhost:27017/?tlsCertificateKeyFile=/etc/cert.pem"))
+            .contains("tlsCertificateKeyFile"));
   }
 
   @Test
@@ -461,9 +471,7 @@ class ConnectionUriBlocklistTest {
     props.put("connection.uri.blocklist", "");
     props.put("connection.uri.allow.host.credentials", "true");
 
-    Config config = new Config(singletonList(new ConfigValue(CONNECTION_URI)));
-    assertTrue(ConnectionUriBlocklist.validate(props, config));
-    String errorMessages = getErrorMessages(config);
+    String errorMessages = getErrorMessages(validateConnectionUri(props.get(CONNECTION_URI)));
     assertTrue(
         errorMessages.contains("tlsCertificateKeyFile"),
         "expected the administrator's blocklist to be enforced, got: " + errorMessages);
@@ -473,9 +481,15 @@ class ConnectionUriBlocklistTest {
   }
 
   private static Config validateConnectionUri(final String uri) {
-    Config config = new Config(singletonList(new ConfigValue(CONNECTION_URI)));
-    ConnectionUriBlocklist.validate(singletonMap(CONNECTION_URI, uri), config);
-    return config;
+    ConfigDef configDef = new ConfigDef();
+    configDef.define(
+        CONNECTION_URI,
+        ConfigDef.Type.PASSWORD,
+        "mongodb://localhost:27017",
+        ConnectionUriBlocklist.connectionUriValidator(),
+        ConfigDef.Importance.HIGH,
+        "connection uri");
+    return new Config(configDef.validate(singletonMap(CONNECTION_URI, uri)));
   }
 
   private static String getErrorMessages(final Config config) {

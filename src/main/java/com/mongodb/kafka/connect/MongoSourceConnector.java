@@ -33,7 +33,6 @@ import org.apache.kafka.connect.source.SourceConnector;
 import com.mongodb.kafka.connect.source.MongoSourceConfig;
 import com.mongodb.kafka.connect.source.MongoSourceTask;
 import com.mongodb.kafka.connect.util.ConfigHelper;
-import com.mongodb.kafka.connect.util.ConnectionUriBlocklist;
 
 public class MongoSourceConnector extends SourceConnector {
   private static final List<String> REQUIRED_SOURCE_ACTIONS = asList("changeStream", "find");
@@ -55,9 +54,7 @@ public class MongoSourceConnector extends SourceConnector {
     try {
       sourceConfig = new MongoSourceConfig(connectorConfigs);
     } catch (Exception e) {
-      final Config config = super.validate(connectorConfigs);
-      ConnectionUriBlocklist.validate(connectorConfigs, config);
-      return config;
+      return super.validate(connectorConfigs);
     }
 
     final Map<String, String> resolvedConnectorConfigs =
@@ -65,10 +62,6 @@ public class MongoSourceConnector extends SourceConnector {
 
     final Config tempConfig = super.validate(resolvedConnectorConfigs);
     final Config config = ConfigHelper.evaluateConfigValues(tempConfig, sourceConfig);
-
-    if (ConnectionUriBlocklist.validate(sourceConfig, config)) {
-      return config;
-    }
 
     validateCanConnect(sourceConfig, config, MongoSourceConfig.CONNECTION_URI_CONFIG)
         .ifPresent(
