@@ -152,7 +152,19 @@ class MongoSourceConfigTest {
                         () ->
                             createSourceConfig(
                                 CONNECTION_URI_CONFIG,
-                                "mongodb://localhost:27017/?tlsCertificateKeyFile=/etc/cert.pem"))));
+                                "mongodb://localhost:27017/?tlsCertificateKeyFile=/etc/cert.pem"))),
+        // Authentication mechanisms can also be blocked by the worker administrator
+        () ->
+            SystemProperties.with(
+                ConnectionUriBlocklist.BLOCKED_AUTH_MECHANISMS_PROPERTY,
+                "MONGODB-AWS",
+                () ->
+                    assertThrows(
+                        ConfigException.class,
+                        () ->
+                            createSourceConfig(
+                                CONNECTION_URI_CONFIG,
+                                "mongodb://localhost:27017/?authMechanism=MONGODB-AWS"))));
   }
 
   @Test
