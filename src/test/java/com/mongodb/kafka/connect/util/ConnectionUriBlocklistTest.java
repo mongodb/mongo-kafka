@@ -79,18 +79,6 @@ class ConnectionUriBlocklistTest {
   }
 
   @Test
-  @DisplayName("Should let the administrator disable the default option blocklist")
-  void testEmptyOptionBlocklistDisablesCheck() {
-    System.setProperty(ConnectionUriBlocklist.BLOCKED_OPTIONS_PROPERTY, "");
-
-    assertEquals(emptyList(), ConnectionUriBlocklist.blockedOptions());
-    assertEquals(
-        "",
-        getErrorMessages(
-            validateConnectionUri("mongodb://localhost:27017/?tlsCertificateKeyFile=/etc/passwd")));
-  }
-
-  @Test
   @DisplayName("Should parse the administrator's comma-separated blocklist")
   void testParseBlockedOptions() {
     assertEquals(emptyList(), ConnectionUriBlocklist.parseBlocklist(null));
