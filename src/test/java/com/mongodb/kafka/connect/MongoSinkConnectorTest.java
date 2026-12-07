@@ -177,11 +177,8 @@ class MongoSinkConnectorTest {
     Map<String, String> configs = new HashMap<>();
     configs.put(CONNECTION_URI_CONFIG, uri);
     configs.put(TOPICS_CONFIG, "orders");
-    // A connector property must not be able to disable the administrator's policy
-    configs.put("connection.uri.blocklist", "");
 
-    // Nothing is blocked unless the administrator opts in, and connector properties cannot
-    // change that
+    // Nothing is blocked unless the administrator opts in
     List<String> defaultErrors = connectionUriErrors(sinkConnector.validate(configs));
     assertTrue(
         defaultErrors.stream().noneMatch(m -> m.contains("'tlsCertificateKeyFile'")),

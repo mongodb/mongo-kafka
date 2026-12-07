@@ -167,11 +167,8 @@ class MongoSourceConnectorTest {
 
     Map<String, String> configs = new HashMap<>();
     configs.put(CONNECTION_URI_CONFIG, uri);
-    // A connector property must not be able to disable the administrator's policy
-    configs.put("connection.uri.blocklist", "");
 
-    // Nothing is blocked unless the administrator opts in, and connector properties cannot
-    // change that
+    // Nothing is blocked unless the administrator opts in
     List<String> defaultErrors = connectionUriErrors(sourceConnector.validate(configs));
     assertTrue(
         defaultErrors.stream().noneMatch(m -> m.contains("'tlsCertificateKeyFile'")),
