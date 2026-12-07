@@ -144,7 +144,7 @@ class MongoSinkConfigTest {
                 CLIENT_URI_DEFAULT_SETTINGS, createSinkConfig().getConnectionString().toString()),
         () ->
             assertEquals(
-                CLIENT_URI_AUTH_SETTINGS,
+                "mongodb://<hidden>:<hidden>@localhost:27017/kafkaconnect",
                 createSinkConfig(CONNECTION_URI_CONFIG, CLIENT_URI_AUTH_SETTINGS)
                     .getConnectionString()
                     .toString()),

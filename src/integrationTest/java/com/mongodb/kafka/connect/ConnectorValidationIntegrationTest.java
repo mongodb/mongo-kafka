@@ -657,7 +657,7 @@ public final class ConnectorValidationIntegrationTest {
   }
 
   private String getConnectionStringForCustomUser(final String authSource) {
-    String connectionString = getConnectionString().toString();
+    String connectionString = getUriString();
     String scheme = getConnectionString().isSrvProtocol() ? "mongodb+srv://" : "mongodb://";
     String hostsAndQuery = connectionString.split("@")[1];
     String userConnectionString =
@@ -700,14 +700,16 @@ public final class ConnectorValidationIntegrationTest {
   }
 
   private ConnectionString getConnectionString() {
+    return new ConnectionString(getUriString());
+  }
+
+  private String getUriString() {
     String mongoURIProperty = System.getProperty(URI_SYSTEM_PROPERTY_NAME);
-    String mongoURIString =
-        mongoURIProperty == null || mongoURIProperty.isEmpty() ? DEFAULT_URI : mongoURIProperty;
-    return new ConnectionString(mongoURIString);
+    return mongoURIProperty == null || mongoURIProperty.isEmpty() ? DEFAULT_URI : mongoURIProperty;
   }
 
   private Map<String, String> createSinkProperties() {
-    return createSinkProperties(getConnectionString().toString());
+    return createSinkProperties(getUriString());
   }
 
   private Map<String, String> createSinkProperties(final String connectionString) {
@@ -719,7 +721,7 @@ public final class ConnectorValidationIntegrationTest {
   }
 
   private Map<String, String> createSinkRegexProperties() {
-    return createSinkRegexProperties(getConnectionString().toString());
+    return createSinkRegexProperties(getUriString());
   }
 
   private Map<String, String> createSinkRegexProperties(final String connectionString) {
@@ -731,7 +733,7 @@ public final class ConnectorValidationIntegrationTest {
   }
 
   private Map<String, String> createSourceProperties() {
-    return createSourceProperties(getConnectionString().toString());
+    return createSourceProperties(getUriString());
   }
 
   private Map<String, String> createSourceProperties(final String connectionString) {
