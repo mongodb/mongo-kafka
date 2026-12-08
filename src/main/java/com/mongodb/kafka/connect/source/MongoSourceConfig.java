@@ -266,6 +266,14 @@ public class MongoSourceConfig extends AbstractConfig {
           + "Example: `[{\"$match\": {\"operationType\": \"insert\"}}, {\"$addFields\": {\"Kafka\": \"Rules!\"}}]`";
   private static final String PIPELINE_DEFAULT = "[]";
 
+  public static final String CUSTOM_OPTIONS_CONFIG = "custom.options";
+  private static final String CUSTOM_OPTIONS_DISPLAY = "Custom aggregate command options";
+  private static final String CUSTOM_OPTIONS_DOC =
+      "A JSON document specifying custom options to pass to the MongoDB aggregate command. "
+          + "The options are applied to change streams and copy existing operations. "
+          + "Example: `{\"$_passthroughToShard\": true}`";
+  private static final String CUSTOM_OPTIONS_DEFAULT = EMPTY_STRING;
+
   public static final String BATCH_SIZE_CONFIG = "batch.size";
   private static final String BATCH_SIZE_DISPLAY = "The cursor batch size";
   private static final String BATCH_SIZE_DOC = "The cursor batch size.";
@@ -798,6 +806,10 @@ public class MongoSourceConfig extends AbstractConfig {
     return getPipeline(PIPELINE_CONFIG);
   }
 
+  Optional<Document> getCustomOptions() {
+    return ConfigHelper.documentFromString(getString(CUSTOM_OPTIONS_CONFIG));
+  }
+
   private Optional<List<Document>> getPipeline(final String configName) {
     return jsonArrayFromString(getString(configName));
   }
@@ -1032,6 +1044,18 @@ public class MongoSourceConfig extends AbstractConfig {
         ++orderInGroup,
         Width.MEDIUM,
         PIPELINE_DISPLAY);
+
+    configDef.define(
+        CUSTOM_OPTIONS_CONFIG,
+        Type.STRING,
+        CUSTOM_OPTIONS_DEFAULT,
+        errorCheckingValueValidator("A valid JSON document", ConfigHelper::documentFromString),
+        Importance.MEDIUM,
+        CUSTOM_OPTIONS_DOC,
+        group,
+        ++orderInGroup,
+        Width.MEDIUM,
+        CUSTOM_OPTIONS_DISPLAY);
 
     configDef.define(
         BATCH_SIZE_CONFIG,

@@ -676,6 +676,9 @@ final class StartedMongoSourceTask implements AutoCloseable {
     sourceConfig.getFullDocumentBeforeChange().ifPresent(changeStream::fullDocumentBeforeChange);
     sourceConfig.getFullDocument().ifPresent(changeStream::fullDocument);
     sourceConfig.getCollation().ifPresent(changeStream::collation);
+    sourceConfig
+        .getCustomOptions()
+        .ifPresent(options -> options.forEach(changeStream::commandOption));
     return changeStream;
   }
 
