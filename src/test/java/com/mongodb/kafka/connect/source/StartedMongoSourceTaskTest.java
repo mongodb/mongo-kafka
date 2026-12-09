@@ -96,7 +96,7 @@ final class StartedMongoSourceTaskTest {
       Document nestedOption = new Document("key", "value");
       properties.put(
           MongoSourceConfig.CUSTOM_OPTIONS_CONFIG,
-          new Document("$_passthroughToShard", true).append("nestedOption", nestedOption).toJson());
+          new Document("booleanOption", true).append("nestedOption", nestedOption).toJson());
       MongoSourceConfig cfg = new MongoSourceConfig(properties);
       SourceTaskContext context = mock(SourceTaskContext.class);
       OffsetStorageReader offsetStorageReader = mock(OffsetStorageReader.class);
@@ -111,7 +111,7 @@ final class StartedMongoSourceTaskTest {
           new StartedMongoSourceTask(
               () -> context, cfg, client, null, new JmxStatisticsManager(false, "unknown"));
       task.poll();
-      verify(changeStreamIterable, atLeastOnce()).commandOption("$_passthroughToShard", true);
+      verify(changeStreamIterable, atLeastOnce()).commandOption("booleanOption", true);
       verify(changeStreamIterable, atLeastOnce()).commandOption("nestedOption", nestedOption);
     }
 

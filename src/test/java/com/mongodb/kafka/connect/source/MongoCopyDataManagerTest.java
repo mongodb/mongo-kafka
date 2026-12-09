@@ -149,13 +149,13 @@ class MongoCopyDataManagerTest {
 
     Map<String, String> props = new HashMap<>();
     props.put(STARTUP_MODE_CONFIG, StartupMode.COPY_EXISTING.propertyValue());
-    props.put(CUSTOM_OPTIONS_CONFIG, "{'$_passthroughToShard': true, 'stringOption': 'value'}");
+    props.put(CUSTOM_OPTIONS_CONFIG, "{'booleanOption': true, 'stringOption': 'value'}");
     try (MongoCopyDataManager ignored =
         new MongoCopyDataManager(createSourceConfig(props), mongoClient)) {
       sleep();
     }
 
-    verify(aggregateIterable).commandOption("$_passthroughToShard", true);
+    verify(aggregateIterable).commandOption("booleanOption", true);
     verify(aggregateIterable).commandOption("stringOption", "value");
   }
 

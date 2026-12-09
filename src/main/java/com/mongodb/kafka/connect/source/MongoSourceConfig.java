@@ -271,7 +271,7 @@ public class MongoSourceConfig extends AbstractConfig {
   private static final String CUSTOM_OPTIONS_DOC =
       "A JSON document specifying custom options to pass to the MongoDB aggregate command. "
           + "The options are applied to change streams and copy existing operations. "
-          + "Example: `{\"$_passthroughToShard\": true}`";
+          + "Example: `{\"customOption\": \"value\"}`";
   private static final String CUSTOM_OPTIONS_DEFAULT = EMPTY_STRING;
 
   public static final String BATCH_SIZE_CONFIG = "batch.size";
@@ -806,8 +806,9 @@ public class MongoSourceConfig extends AbstractConfig {
     return getPipeline(PIPELINE_CONFIG);
   }
 
-  Optional<Document> getCustomOptions() {
-    return ConfigHelper.documentFromString(getString(CUSTOM_OPTIONS_CONFIG));
+  Document getCustomOptions() {
+    return ConfigHelper.documentFromString(getString(CUSTOM_OPTIONS_CONFIG))
+        .orElseGet(Document::new);
   }
 
   private Optional<List<Document>> getPipeline(final String configName) {

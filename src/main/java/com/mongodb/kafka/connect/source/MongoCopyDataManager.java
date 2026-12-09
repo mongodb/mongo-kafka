@@ -134,12 +134,12 @@ class MongoCopyDataManager implements AutoCloseable {
           mongoClient
               .getDatabase(namespace.getDatabaseName())
               .getCollection(namespace.getCollectionName(), RawBsonDocument.class)
-              .aggregate(createPipeline(sourceConfig, namespace))
-              .allowDiskUse(sourceConfig.getStartupConfig().copyExistingConfig().allowDiskUse());
-      sourceConfig
-          .getCustomOptions()
-          .ifPresent(options -> options.forEach(aggregate::commandOption));
-      aggregate.forEach(this::putToQueue);
+              .aggregate(createPipeline(sourceConfig, namespace));
+
+      sourceConfig.getCustomOptions().forEach(aggregate::commandOption);
+      aggregate
+          .allowDiskUse(sourceConfig.getStartupConfig().copyExistingConfig().allowDiskUse())
+          .forEach(this::putToQueue);
       namespacesToCopy.decrementAndGet();
     } catch (Exception e) {
       errorException = e;

@@ -235,15 +235,15 @@ class MongoSourceConfigTest {
   @DisplayName("test custom options")
   void testCustomOptions() {
     Document customOptions =
-        new Document("$_passthroughToShard", true)
+        new Document("booleanOption", true)
             .append("stringOption", "value")
             .append("numberOption", 1);
     assertAll(
         "custom options checks",
-        () -> assertEquals(Optional.empty(), createSourceConfig().getCustomOptions()),
+        () -> assertEquals(new Document(), createSourceConfig().getCustomOptions()),
         () ->
             assertEquals(
-                Optional.of(customOptions),
+                customOptions,
                 createSourceConfig(CUSTOM_OPTIONS_CONFIG, customOptions.toJson())
                     .getCustomOptions()),
         () -> assertInvalid(CUSTOM_OPTIONS_CONFIG, "not json"),
