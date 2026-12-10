@@ -32,7 +32,11 @@ import java.util.Set;
 import java.util.stream.Collectors;
 
 import org.apache.kafka.common.config.ConfigDef;
+import org.apache.kafka.common.config.ConfigException;
 import org.apache.kafka.common.config.types.Password;
+
+import com.mongodb.MongoClientSettings;
+import com.mongodb.MongoCredential;
 
 public final class ConnectionUriBlocklist {
 
@@ -74,6 +78,27 @@ public final class ConnectionUriBlocklist {
     List<String> problems = findProblems(connectionString, blockedOptions());
     if (!problems.isEmpty()) {
       throw new ConnectConfigException(configName, Password.HIDDEN, String.join(" ", problems));
+    }
+  }
+
+  /**
+   * Rejects credentials whose authentication mechanism is blocked, whatever their source: a
+   * credential from the connection URI is already rejected by the {@link ConfigDef.Validator}
+   * above, but a custom credential provider supplied by a connector author can still set a
+   * mechanism. Call it on the fully built {@link MongoClientSettings}, right before creating a
+   * client.
+   */
+  public static void validateCredentialMechanism(final MongoClientSettings settings) {
+    MongoCredential credential = settings.getCredential();
+    if (credential == null || credential.getMechanism() == null) {
+      return;
+    }
+    String mechanism = credential.getMechanism().trim().toUpperCase(ROOT);
+    for (String blockedMechanism : blockedAuthMechanisms()) {
+      if (blockedMechanism.trim().toUpperCase(ROOT).equals(mechanism)) {
+        throw new ConfigException(
+            format(BLOCKED_AUTH_MECHANISM_PROBLEM, mechanism, BLOCKED_AUTH_MECHANISMS_PROPERTY));
+      }
     }
   }
 

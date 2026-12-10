@@ -40,6 +40,10 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
+import com.mongodb.ConnectionString;
+import com.mongodb.MongoClientSettings;
+import com.mongodb.MongoCredential;
+
 class ConnectionUriBlocklistTest {
 
   private static final String CONNECTION_URI = "connection.uri";
@@ -155,6 +159,59 @@ class ConnectionUriBlocklistTest {
     assertNull(
         ConnectionUriBlocklist.findBlockedAuthMechanismProblem(
             "mongodb://localhost:27017/?authMechanism=MONGODB-AWS"));
+  }
+
+  @Test
+  @DisplayName("Should reject blocked credential mechanisms however the credential was supplied")
+  void testCredentialMechanismIsChecked() {
+    // A custom credential provider supplies a credential without going through the connection
+    // uri, so the mechanism has to be checked on the built client settings as well
+    ConfigException awsException =
+        assertThrows(
+            ConfigException.class,
+            () ->
+                ConnectionUriBlocklist.validateCredentialMechanism(
+                    settingsWithCredential(MongoCredential.createAwsCredential(null, null))));
+    assertTrue(
+        awsException.getMessage().contains("MONGODB-AWS"),
+        "expected the mechanism to be named, got: " + awsException.getMessage());
+    assertTrue(
+        awsException.getMessage().contains(ConnectionUriBlocklist.BLOCKED_AUTH_MECHANISMS_PROPERTY),
+        "expected the remedy setting to be named, got: " + awsException.getMessage());
+    assertThrows(
+        ConfigException.class,
+        () ->
+            ConnectionUriBlocklist.validateCredentialMechanism(
+                settingsWithCredential(MongoCredential.createMongoX509Credential())));
+  }
+
+  @Test
+  @DisplayName("Should allow credentials whose mechanism is not blocked")
+  void testAllowedCredentialMechanismsPass() {
+    ConnectionUriBlocklist.validateCredentialMechanism(
+        settingsWithCredential(
+            MongoCredential.createScramSha256Credential("user", "admin", "secret".toCharArray())));
+
+    // Nothing is blocked unless the administrator opts in
+    System.clearProperty(ConnectionUriBlocklist.BLOCKED_AUTH_MECHANISMS_PROPERTY);
+    ConnectionUriBlocklist.validateCredentialMechanism(
+        settingsWithCredential(MongoCredential.createAwsCredential(null, null)));
+  }
+
+  @Test
+  @DisplayName("Should allow clients without a credential when the blocklist is configured")
+  void testClientWithoutCredentialPasses() {
+    ConnectionUriBlocklist.validateCredentialMechanism(
+        MongoClientSettings.builder()
+            .applyConnectionString(new ConnectionString("mongodb://localhost:27017"))
+            .build());
+  }
+
+  private static MongoClientSettings settingsWithCredential(final MongoCredential credential) {
+    return MongoClientSettings.builder()
+        .applyConnectionString(new ConnectionString("mongodb://localhost:27017"))
+        .credential(credential)
+        .build();
   }
 
   @Test
