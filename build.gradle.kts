@@ -42,7 +42,7 @@ plugins {
 }
 
 group = "org.mongodb.kafka"
-version = "3.1.3-SNAPSHOT"
+version = "3.2.0"
 description = "The official MongoDB Apache Kafka Connect Connector."
 
 repositories {
