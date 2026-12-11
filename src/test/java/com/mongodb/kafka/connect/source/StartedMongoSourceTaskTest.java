@@ -38,6 +38,7 @@ import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 
 import org.bson.BsonTimestamp;
+import org.bson.Document;
 
 import com.mongodb.client.ChangeStreamIterable;
 import com.mongodb.client.MongoChangeStreamCursor;
@@ -88,6 +89,30 @@ final class StartedMongoSourceTaskTest {
       verify(changeStreamIterable, atLeastOnce()).fullDocumentBeforeChange(argCaptor.capture());
       List<FullDocumentBeforeChange> capturedArgs = argCaptor.getAllValues();
       assertTrue(capturedArgs.stream().allMatch(v -> v.equals(expected)), capturedArgs::toString);
+    }
+
+    @Test
+    void customOptions() {
+      Document nestedOption = new Document("key", "value");
+      properties.put(
+          MongoSourceConfig.CUSTOM_OPTIONS_CONFIG,
+          new Document("booleanOption", true).append("nestedOption", nestedOption).toJson());
+      MongoSourceConfig cfg = new MongoSourceConfig(properties);
+      SourceTaskContext context = mock(SourceTaskContext.class);
+      OffsetStorageReader offsetStorageReader = mock(OffsetStorageReader.class);
+      when(offsetStorageReader.offset(any())).thenReturn(emptyMap());
+      when(context.offsetStorageReader()).thenReturn(offsetStorageReader);
+      ChangeStreamIterable<?> changeStreamIterable = cast(mock(ChangeStreamIterable.class));
+      MongoClient client = mock(MongoClient.class);
+      when(changeStreamIterable.withDocumentClass(any())).thenReturn(cast(changeStreamIterable));
+      when(changeStreamIterable.cursor()).thenReturn(cast(mock(MongoChangeStreamCursor.class)));
+      when(client.watch()).thenReturn(cast(changeStreamIterable));
+      task =
+          new StartedMongoSourceTask(
+              () -> context, cfg, client, null, new JmxStatisticsManager(false, "unknown"));
+      task.poll();
+      verify(changeStreamIterable, atLeastOnce()).commandOption("booleanOption", true);
+      verify(changeStreamIterable, atLeastOnce()).commandOption("nestedOption", nestedOption);
     }
 
     @Test

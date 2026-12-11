@@ -27,6 +27,7 @@ import static com.mongodb.kafka.connect.source.MongoSourceConfig.COPY_EXISTING_M
 import static com.mongodb.kafka.connect.source.MongoSourceConfig.COPY_EXISTING_NAMESPACE_REGEX_CONFIG;
 import static com.mongodb.kafka.connect.source.MongoSourceConfig.COPY_EXISTING_PIPELINE_CONFIG;
 import static com.mongodb.kafka.connect.source.MongoSourceConfig.COPY_EXISTING_QUEUE_SIZE_CONFIG;
+import static com.mongodb.kafka.connect.source.MongoSourceConfig.CUSTOM_OPTIONS_CONFIG;
 import static com.mongodb.kafka.connect.source.MongoSourceConfig.ERRORS_DEAD_LETTER_QUEUE_TOPIC_NAME_CONFIG;
 import static com.mongodb.kafka.connect.source.MongoSourceConfig.ERRORS_LOG_ENABLE_CONFIG;
 import static com.mongodb.kafka.connect.source.MongoSourceConfig.ERRORS_TOLERANCE_CONFIG;
@@ -228,6 +229,25 @@ class MongoSourceConfigTest {
         () ->
             assertInvalid(
                 STARTUP_MODE_COPY_EXISTING_PIPELINE_CONFIG, "{invalid: 'pipeline format'}"));
+  }
+
+  @Test
+  @DisplayName("test custom options")
+  void testCustomOptions() {
+    Document customOptions =
+        new Document("booleanOption", true)
+            .append("stringOption", "value")
+            .append("numberOption", 1);
+    assertAll(
+        "custom options checks",
+        () -> assertEquals(new Document(), createSourceConfig().getCustomOptions()),
+        () ->
+            assertEquals(
+                customOptions,
+                createSourceConfig(CUSTOM_OPTIONS_CONFIG, customOptions.toJson())
+                    .getCustomOptions()),
+        () -> assertInvalid(CUSTOM_OPTIONS_CONFIG, "not json"),
+        () -> assertInvalid(CUSTOM_OPTIONS_CONFIG, "[]"));
   }
 
   @Test

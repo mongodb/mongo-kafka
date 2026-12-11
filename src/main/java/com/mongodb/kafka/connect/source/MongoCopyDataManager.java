@@ -47,6 +47,7 @@ import org.bson.RawBsonDocument;
 import org.bson.conversions.Bson;
 
 import com.mongodb.MongoNamespace;
+import com.mongodb.client.AggregateIterable;
 import com.mongodb.client.MongoClient;
 
 import com.mongodb.kafka.connect.source.MongoSourceConfig.StartupConfig.CopyExistingConfig;
@@ -129,10 +130,14 @@ class MongoCopyDataManager implements AutoCloseable {
   private void copyDataFrom(final MongoNamespace namespace) {
     LOGGER.debug("Copying existing data from: {}", namespace.getFullName());
     try {
-      mongoClient
-          .getDatabase(namespace.getDatabaseName())
-          .getCollection(namespace.getCollectionName(), RawBsonDocument.class)
-          .aggregate(createPipeline(sourceConfig, namespace))
+      AggregateIterable<RawBsonDocument> aggregate =
+          mongoClient
+              .getDatabase(namespace.getDatabaseName())
+              .getCollection(namespace.getCollectionName(), RawBsonDocument.class)
+              .aggregate(createPipeline(sourceConfig, namespace));
+
+      sourceConfig.getCustomOptions().forEach(aggregate::commandOption);
+      aggregate
           .allowDiskUse(sourceConfig.getStartupConfig().copyExistingConfig().allowDiskUse())
           .forEach(this::putToQueue);
       namespacesToCopy.decrementAndGet();
