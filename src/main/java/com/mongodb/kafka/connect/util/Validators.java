@@ -52,6 +52,15 @@ public final class Validators {
             }
           });
     }
+
+    default ValidatorWithOperators and(final ValidatorWithOperators other) {
+      return withStringDef(
+          format("%s AND %s", this.toString(), other.toString()),
+          (name, value) -> {
+            this.ensureValid(name, value);
+            other.ensureValid(name, value);
+          });
+    }
   }
 
   public static ValidatorWithOperators emptyString() {

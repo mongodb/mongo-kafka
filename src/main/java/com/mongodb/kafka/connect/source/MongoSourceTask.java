@@ -48,6 +48,7 @@ import com.mongodb.kafka.connect.Versions;
 import com.mongodb.kafka.connect.source.MongoSourceConfig.StartupConfig.StartupMode;
 import com.mongodb.kafka.connect.source.statistics.JmxStatisticsManager;
 import com.mongodb.kafka.connect.source.statistics.StatisticsManager;
+import com.mongodb.kafka.connect.util.ConnectionUriBlocklist;
 import com.mongodb.kafka.connect.util.ResumeTokenUtils;
 import com.mongodb.kafka.connect.util.VisibleForTesting;
 import com.mongodb.kafka.connect.util.jmx.SourceTaskStatistics;
@@ -140,9 +141,11 @@ public final class MongoSourceTask extends SourceTask {
 
       setServerApi(builder, sourceConfig);
 
+      MongoClientSettings settings = builder.build();
+      ConnectionUriBlocklist.validateCredentialMechanism(settings);
       mongoClient =
           MongoClients.create(
-              builder.build(),
+              settings,
               getMongoDriverInformation(CONNECTOR_TYPE, sourceConfig.getString(PROVIDER_CONFIG)));
       copyDataManager = shouldCopyData ? new MongoCopyDataManager(sourceConfig, mongoClient) : null;
 

@@ -51,6 +51,7 @@ import org.apache.kafka.common.config.ConfigValue;
 import com.mongodb.ConnectionString;
 
 import com.mongodb.kafka.connect.MongoSinkConnector;
+import com.mongodb.kafka.connect.util.ConnectionUriBlocklist;
 import com.mongodb.kafka.connect.util.Validators;
 import com.mongodb.kafka.connect.util.custom.credentials.CustomCredentialProvider;
 
@@ -361,7 +362,8 @@ public class MongoSinkConfig extends AbstractConfig {
         CONNECTION_URI_CONFIG,
         Type.PASSWORD,
         CONNECTION_URI_DEFAULT,
-        errorCheckingPasswordValueValidator("A valid connection string", ConnectionString::new),
+        errorCheckingPasswordValueValidator("A valid connection string", ConnectionString::new)
+            .and(ConnectionUriBlocklist.connectionUriValidator()),
         Importance.HIGH,
         CONNECTION_URI_DOC,
         group,

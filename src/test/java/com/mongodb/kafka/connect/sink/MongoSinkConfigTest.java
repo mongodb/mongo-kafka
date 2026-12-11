@@ -118,6 +118,8 @@ import com.mongodb.kafka.connect.sink.writemodel.strategy.ReplaceOneDefaultStrat
 import com.mongodb.kafka.connect.sink.writemodel.strategy.UpdateOneBusinessKeyTimestampStrategy;
 import com.mongodb.kafka.connect.sink.writemodel.strategy.UpdateOneTimestampsStrategy;
 import com.mongodb.kafka.connect.sink.writemodel.strategy.WriteModelStrategy;
+import com.mongodb.kafka.connect.util.ConnectionUriBlocklist;
+import com.mongodb.kafka.connect.util.SystemProperties;
 
 import com.github.jcustenborder.kafka.connect.utils.config.MarkdownFormatter;
 
@@ -149,6 +151,44 @@ class MongoSinkConfigTest {
                     .getConnectionString()
                     .toString()),
         () -> assertInvalid(CONNECTION_URI_CONFIG, "invalid connection string"));
+  }
+
+  @Test
+  @DisplayName("test connection uri blocklist")
+  void testConnectionUriBlocklist() {
+    assertAll(
+        "connection uri blocklist",
+        // Nothing is blocked unless the worker administrator opts in
+        () ->
+            new MongoSinkConfig(
+                createConfigMap(
+                    CONNECTION_URI_CONFIG,
+                    "mongodb://localhost:27017/?authMechanism=MONGODB-AWS"
+                        + "&tlsCertificateKeyFile=/etc/cert.pem")),
+        // When the administrator opts in, blocked connection URIs are rejected
+        () ->
+            SystemProperties.with(
+                ConnectionUriBlocklist.BLOCKED_OPTIONS_PROPERTY,
+                "tlsCertificateKeyFile",
+                () ->
+                    assertThrows(
+                        ConfigException.class,
+                        () ->
+                            createSinkConfig(
+                                CONNECTION_URI_CONFIG,
+                                "mongodb://localhost:27017/?tlsCertificateKeyFile=/etc/cert.pem"))),
+        // Authentication mechanisms can also be blocked by the worker administrator
+        () ->
+            SystemProperties.with(
+                ConnectionUriBlocklist.BLOCKED_AUTH_MECHANISMS_PROPERTY,
+                "MONGODB-AWS",
+                () ->
+                    assertThrows(
+                        ConfigException.class,
+                        () ->
+                            createSinkConfig(
+                                CONNECTION_URI_CONFIG,
+                                "mongodb://localhost:27017/?authMechanism=MONGODB-AWS"))));
   }
 
   @Test

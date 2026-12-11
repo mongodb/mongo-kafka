@@ -77,6 +77,7 @@ import com.mongodb.kafka.connect.source.schema.AvroSchema;
 import com.mongodb.kafka.connect.source.topic.mapping.TopicMapper;
 import com.mongodb.kafka.connect.util.ConfigHelper;
 import com.mongodb.kafka.connect.util.ConnectConfigException;
+import com.mongodb.kafka.connect.util.ConnectionUriBlocklist;
 import com.mongodb.kafka.connect.util.Validators;
 import com.mongodb.kafka.connect.util.VisibleForTesting;
 import com.mongodb.kafka.connect.util.config.BsonTimestampParser;
@@ -977,7 +978,19 @@ public class MongoSourceConfig extends AbstractConfig {
             }
 
             // Validate database & collection
-            MongoSourceConfig cfg = new MongoSourceConfig(props, false);
+            MongoSourceConfig cfg;
+            try {
+              cfg = new MongoSourceConfig(props, false);
+            } catch (ConnectConfigException e) {
+              results.put(
+                  e.getName(),
+                  new ConfigValue(
+                      e.getName(),
+                      e.getValue(),
+                      new ArrayList<>(),
+                      new ArrayList<>(singletonList(e.getMessage()))));
+              return results;
+            }
             INITIALIZERS.forEach(
                 i -> {
                   try {
@@ -999,7 +1012,8 @@ public class MongoSourceConfig extends AbstractConfig {
         CONNECTION_URI_CONFIG,
         Type.PASSWORD,
         CONNECTION_URI_DEFAULT,
-        errorCheckingPasswordValueValidator("A valid connection string", ConnectionString::new),
+        errorCheckingPasswordValueValidator("A valid connection string", ConnectionString::new)
+            .and(ConnectionUriBlocklist.connectionUriValidator()),
         Importance.HIGH,
         CONNECTION_URI_DOC,
         group,

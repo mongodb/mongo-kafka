@@ -29,6 +29,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 
 import org.apache.kafka.common.config.AbstractConfig;
 import org.apache.kafka.common.config.Config;
+import org.apache.kafka.common.config.ConfigException;
 import org.apache.kafka.common.config.ConfigValue;
 import org.apache.kafka.common.config.types.Password;
 import org.apache.kafka.connect.errors.ConnectException;
@@ -126,6 +127,12 @@ public final class ConnectionValidator {
 
       long latchTimeout =
           mongoClientSettings.getSocketSettings().getConnectTimeout(TimeUnit.MILLISECONDS) + 500;
+      try {
+        ConnectionUriBlocklist.validateCredentialMechanism(mongoClientSettings);
+      } catch (ConfigException e) {
+        configValue.addErrorMessage(e.getMessage());
+        return Optional.empty();
+      }
       MongoClient mongoClient = MongoClients.create(mongoClientSettings);
 
       try {

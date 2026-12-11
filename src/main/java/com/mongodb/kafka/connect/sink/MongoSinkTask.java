@@ -48,6 +48,7 @@ import com.mongodb.client.MongoClients;
 
 import com.mongodb.kafka.connect.Versions;
 import com.mongodb.kafka.connect.sink.dlq.ErrorReporter;
+import com.mongodb.kafka.connect.util.ConnectionUriBlocklist;
 import com.mongodb.kafka.connect.util.VisibleForTesting;
 
 public class MongoSinkTask extends SinkTask {
@@ -172,9 +173,10 @@ public class MongoSinkTask extends SinkTask {
       LOGGER.info("CS-FLE enabled for MongoDB Sink Connector");
     }
 
+    MongoClientSettings settings = builder.build();
+    ConnectionUriBlocklist.validateCredentialMechanism(settings);
     return MongoClients.create(
-        builder.build(),
-        getMongoDriverInformation(CONNECTOR_TYPE, sinkConfig.getString(PROVIDER_CONFIG)));
+        settings, getMongoDriverInformation(CONNECTOR_TYPE, sinkConfig.getString(PROVIDER_CONFIG)));
   }
 
   @VisibleForTesting(otherwise = PRIVATE)
