@@ -199,6 +199,64 @@ class ConnectionUriBlocklistTest {
   }
 
   @Test
+  @DisplayName("Should reject credentials that let the driver negotiate a blocked mechanism")
+  void testDefaultMechanismCredentialIsChecked() {
+    // A credential without an explicit mechanism, as produced by e.g.
+    // mongodb://user:password@host/,
+    // negotiates SCRAM-SHA-1 or SCRAM-SHA-256 - which must not be able to bypass the blocklist
+    SystemProperties.with(
+        ConnectionUriBlocklist.BLOCKED_AUTH_MECHANISMS_PROPERTY,
+        "SCRAM-SHA-1,SCRAM-SHA-256",
+        () -> {
+          ConfigException negotiatedException =
+              assertThrows(
+                  ConfigException.class,
+                  () ->
+                      ConnectionUriBlocklist.validateCredentialMechanism(
+                          settingsWithCredential(
+                              MongoCredential.createCredential(
+                                  "user", "admin", "secret".toCharArray()))));
+          assertTrue(
+              negotiatedException.getMessage().contains("SCRAM-SHA-256"),
+              "expected the negotiated mechanism to be named, got: "
+                  + negotiatedException.getMessage());
+          assertTrue(
+              negotiatedException.getMessage().contains("'authMechanism'"),
+              "expected the explicit-mechanism remedy to be named, got: "
+                  + negotiatedException.getMessage());
+          assertTrue(
+              negotiatedException
+                  .getMessage()
+                  .contains(ConnectionUriBlocklist.BLOCKED_AUTH_MECHANISMS_PROPERTY),
+              "expected the remedy setting to be named, got: " + negotiatedException.getMessage());
+
+          // An explicit allowed mechanism passes
+          ConnectionUriBlocklist.validateCredentialMechanism(
+              settingsWithCredential(
+                  MongoCredential.createPlainCredential("user", "admin", "secret".toCharArray())));
+        });
+  }
+
+  @Test
+  @DisplayName(
+      "Should allow default-mechanism credentials when negotiation cannot select a blocked one")
+  void testDefaultMechanismCredentialPassesWhenSafe() {
+    // The default (ambient) blocklist names no SCRAM mechanism, so negotiation is safe
+    ConnectionUriBlocklist.validateCredentialMechanism(
+        settingsWithCredential(
+            MongoCredential.createCredential("user", "admin", "secret".toCharArray())));
+
+    // An administrator blocking a non-negotiable mechanism leaves negotiation alone as well
+    SystemProperties.with(
+        ConnectionUriBlocklist.BLOCKED_AUTH_MECHANISMS_PROPERTY,
+        "MONGODB-AWS",
+        () ->
+            ConnectionUriBlocklist.validateCredentialMechanism(
+                settingsWithCredential(
+                    MongoCredential.createCredential("user", "admin", "secret".toCharArray()))));
+  }
+
+  @Test
   @DisplayName("Should allow clients without a credential when the blocklist is configured")
   void testClientWithoutCredentialPasses() {
     ConnectionUriBlocklist.validateCredentialMechanism(

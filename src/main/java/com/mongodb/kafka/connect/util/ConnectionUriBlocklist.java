@@ -17,7 +17,9 @@
 package com.mongodb.kafka.connect.util;
 
 import static java.lang.String.format;
+import static java.util.Arrays.asList;
 import static java.util.Collections.emptyList;
+import static java.util.Collections.unmodifiableList;
 import static java.util.Locale.ROOT;
 
 import java.net.URLDecoder;
@@ -54,6 +56,19 @@ public final class ConnectionUriBlocklist {
   private static final String BLOCKED_AUTH_MECHANISM_PROBLEM =
       "The '%s' authentication mechanism is blocked by the '%s' Connect worker setting. An "
           + "administrator can remove it from that setting to allow it.";
+  private static final String NEGOTIATED_AUTH_MECHANISM_PROBLEM =
+      "The connection URI does not set an explicit authentication mechanism, so the driver "
+          + "negotiates one of SCRAM-SHA-1 or SCRAM-SHA-256, but %s %s blocked by the '%s' Connect "
+          + "worker setting. Set an explicit 'authMechanism' that the administrator allows, or an "
+          + "administrator can change that setting to allow it.";
+
+  /**
+   * Mechanisms the driver can select when no explicit authentication mechanism is set: it
+   * negotiates SCRAM-SHA-256 when the server advertises it, and falls back to SCRAM-SHA-1.
+   */
+  private static final List<String> NEGOTIABLE_MECHANISMS =
+      unmodifiableList(asList("SCRAM-SHA-1", "SCRAM-SHA-256"));
+
   private static final String BLOCKED_OPTION_PROBLEM =
       "The %s connection URI option is blocked by the '%s' Connect worker setting. An "
           + "administrator can change that setting to allow it.";
@@ -87,18 +102,47 @@ public final class ConnectionUriBlocklist {
    * above, but a custom credential provider supplied by a connector author can still set a
    * mechanism. Call it on the fully built {@link MongoClientSettings}, right before creating a
    * client.
+   *
+   * <p>A credential without an explicit mechanism means the driver negotiates one (SCRAM-SHA-1 or
+   * SCRAM-SHA-256 on modern servers), so when the blocklist names a negotiable mechanism, such
+   * credentials are rejected unless the URI sets an explicit {@code authMechanism}.
    */
   public static void validateCredentialMechanism(final MongoClientSettings settings) {
     MongoCredential credential = settings.getCredential();
-    if (credential == null || credential.getMechanism() == null) {
+    if (credential == null) {
       return;
     }
-    String mechanism = credential.getMechanism().trim().toUpperCase(ROOT);
+    String mechanism = credential.getMechanism();
+    if (mechanism == null) {
+      validateNegotiatedMechanism();
+      return;
+    }
+    String normalisedMechanism = mechanism.trim().toUpperCase(ROOT);
     for (String blockedMechanism : blockedAuthMechanisms()) {
-      if (blockedMechanism.trim().toUpperCase(ROOT).equals(mechanism)) {
+      if (blockedMechanism.trim().toUpperCase(ROOT).equals(normalisedMechanism)) {
         throw new ConfigException(
             format(BLOCKED_AUTH_MECHANISM_PROBLEM, mechanism, BLOCKED_AUTH_MECHANISMS_PROPERTY));
       }
+    }
+  }
+
+  private static void validateNegotiatedMechanism() {
+    List<String> blockedNegotiable = new ArrayList<>();
+    for (String negotiableMechanism : NEGOTIABLE_MECHANISMS) {
+      for (String blockedMechanism : blockedAuthMechanisms()) {
+        if (blockedMechanism.trim().toUpperCase(ROOT).equals(negotiableMechanism)) {
+          blockedNegotiable.add(negotiableMechanism);
+          break;
+        }
+      }
+    }
+    if (!blockedNegotiable.isEmpty()) {
+      throw new ConfigException(
+          format(
+              NEGOTIATED_AUTH_MECHANISM_PROBLEM,
+              joinOptions(new LinkedHashSet<>(blockedNegotiable)),
+              blockedNegotiable.size() == 1 ? "is" : "are",
+              BLOCKED_AUTH_MECHANISMS_PROPERTY));
     }
   }
 
