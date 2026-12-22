@@ -22,6 +22,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.function.BiFunction;
+import java.util.function.Function;
 
 import org.apache.kafka.common.config.AbstractConfig;
 import org.apache.kafka.common.config.Config;
@@ -97,7 +98,8 @@ public final class ConfigHelper {
     if (s.isEmpty()) {
       return Optional.empty();
     } else {
-      return Optional.of(FullDocumentBeforeChange.fromString(s));
+      return Optional.of(
+          enumFromString(FullDocumentBeforeChange.values(), FullDocumentBeforeChange::getValue, s));
     }
   }
 
@@ -105,8 +107,24 @@ public final class ConfigHelper {
     if (fullDocument.isEmpty()) {
       return Optional.empty();
     } else {
-      return Optional.of(FullDocument.fromString(fullDocument));
+      return Optional.of(
+          enumFromString(FullDocument.values(), FullDocument::getValue, fullDocument));
     }
+  }
+
+  /**
+   * Case-insensitively finds the enumerator with the given string representation. Relies only on
+   * the supplied enumerators, so values added to driver enums are supported without any changes
+   * here.
+   */
+  private static <E> E enumFromString(
+      final E[] enumerators, final Function<E, String> mapper, final String value) {
+    for (E e : enumerators) {
+      if (mapper.apply(e).equalsIgnoreCase(value)) {
+        return e;
+      }
+    }
+    throw new IllegalArgumentException(format("'%s' is not a valid value", value));
   }
 
   public static Optional<Collation> collationFromJson(final String collationString) {
