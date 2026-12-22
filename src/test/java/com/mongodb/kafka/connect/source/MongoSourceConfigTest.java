@@ -62,6 +62,7 @@ import static com.mongodb.kafka.connect.source.SourceTestHelper.CLIENT_URI_DEFAU
 import static com.mongodb.kafka.connect.source.SourceTestHelper.createConfigMap;
 import static com.mongodb.kafka.connect.source.SourceTestHelper.createSourceConfig;
 import static java.lang.String.format;
+import static java.util.Arrays.asList;
 import static java.util.Collections.singletonList;
 import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -72,6 +73,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.HashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 
@@ -411,6 +413,33 @@ class MongoSourceConfigTest {
                 createSourceConfig(FULL_DOCUMENT_CONFIG, FullDocument.UPDATE_LOOKUP.getValue())
                     .getFullDocument()),
         () -> assertInvalid(FULL_DOCUMENT_CONFIG, "madeUp"));
+  }
+
+  @Test
+  @DisplayName("test fullDocumentBeforeChange is case insensitive")
+  void testFullDocumentBeforeChangeIsCaseInsensitive() {
+    for (FullDocumentBeforeChange expected : FullDocumentBeforeChange.values()) {
+      for (String value : caseVariants(expected.getValue())) {
+        assertEquals(
+            Optional.of(expected),
+            createSourceConfig(FULL_DOCUMENT_BEFORE_CHANGE_CONFIG, value)
+                .getFullDocumentBeforeChange(),
+            value);
+      }
+    }
+  }
+
+  @Test
+  @DisplayName("test fullDocument is case insensitive")
+  void testFullDocumentIsCaseInsensitive() {
+    for (FullDocument expected : FullDocument.values()) {
+      for (String value : caseVariants(expected.getValue())) {
+        assertEquals(
+            Optional.of(expected),
+            createSourceConfig(FULL_DOCUMENT_CONFIG, value).getFullDocument(),
+            value);
+      }
+    }
   }
 
   @Test
@@ -809,6 +838,10 @@ class MongoSourceConfigTest {
             assertEquals(!COPY_EXISTING_ALLOW_DISK_USE_DEFAULT, copyExistingConfig.allowDiskUse());
           });
     }
+  }
+
+  private static List<String> caseVariants(final String value) {
+    return asList(value, value.toUpperCase(Locale.ROOT), value.toLowerCase(Locale.ROOT));
   }
 
   private static void assertInvalid(final String key, final String value) {

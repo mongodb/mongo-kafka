@@ -318,7 +318,8 @@ public class MongoSourceConfig extends AbstractConfig {
       "Specifies the pre-image configuration when creating a Change Stream.\n"
           + "The pre-image is not available in source records published while copying existing data as a result of"
           + " enabling `copy.existing`, and the pre-image configuration has no effect on copying.\n"
-          + " Requires MongoDB 6.0 or above."
+          + " Requires MongoDB 6.0 or above.\n"
+          + "The value is case-insensitive.\n"
           + "See https://www.mongodb.com/docs/manual/reference/method/db.collection.watch/ for more details and possible values.";
   private static final String FULL_DOCUMENT_BEFORE_CHANGE_DEFAULT = EMPTY_STRING;
 
@@ -329,6 +330,7 @@ public class MongoSourceConfig extends AbstractConfig {
           + "When set to 'updateLookup', the change stream for partial updates will include both a delta "
           + "describing the changes to the document as well as a copy of the entire document that was changed from *some time* after "
           + "the change occurred.\n"
+          + "The value is case-insensitive.\n"
           + "See https://www.mongodb.com/docs/manual/reference/method/db.collection.watch/ for more details and possible values.";
   private static final String FULL_DOCUMENT_DEFAULT = EMPTY_STRING;
 

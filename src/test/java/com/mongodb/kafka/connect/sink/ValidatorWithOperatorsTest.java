@@ -132,22 +132,23 @@ class ValidatorWithOperatorsTest {
   }
 
   @Test
-  @DisplayName("Enum validator and recommender case sensitivity")
+  @DisplayName("Enum validator and recommender is case insensitive")
   void enumValidatorAndRecommender() {
-    Validators.EnumValidatorAndRecommender caseInsenstiveValidator =
+    Validators.EnumValidatorAndRecommender validator =
         Validators.EnumValidatorAndRecommender.in(
             MongoSinkTopicConfig.FieldProjectionType.values());
-    assertDoesNotThrow(() -> caseInsenstiveValidator.ensureValid("myConfig", "AlLoWLisT"));
-    assertDoesNotThrow(() -> caseInsenstiveValidator.ensureValid("myConfig", "bloCKLIST"));
+    assertDoesNotThrow(() -> validator.ensureValid("myConfig", "AlLoWLisT"));
+    assertDoesNotThrow(() -> validator.ensureValid("myConfig", "bloCKLIST"));
 
-    Validators.EnumValidatorAndRecommender caseSensitiveValidator =
+    Validators.EnumValidatorAndRecommender mappedValidator =
         Validators.EnumValidatorAndRecommender.in(FullDocument.values(), FullDocument::getValue);
 
-    assertDoesNotThrow(() -> caseSensitiveValidator.ensureValid("myConfig", "updateLookup"));
+    assertDoesNotThrow(() -> mappedValidator.ensureValid("myConfig", "updateLookup"));
+    assertDoesNotThrow(() -> mappedValidator.ensureValid("myConfig", "updatelookup"));
+    assertDoesNotThrow(() -> mappedValidator.ensureValid("myConfig", "UPDATELOOKUP"));
     ConfigException e =
         assertThrows(
-            ConfigException.class,
-            () -> caseSensitiveValidator.ensureValid("myConfig", "updatelookup"));
+            ConfigException.class, () -> mappedValidator.ensureValid("myConfig", "madeUp"));
     assertTrue(e.getMessage().contains("updateLookup"));
   }
 }

@@ -194,11 +194,9 @@ public final class Validators {
   public static final class EnumValidatorAndRecommender
       implements ValidatorWithOperators, ConfigDef.Recommender {
     private final List<String> values;
-    private final boolean caseSensitive;
 
-    private EnumValidatorAndRecommender(final List<String> values, final boolean caseSensitive) {
+    private EnumValidatorAndRecommender(final List<String> values) {
       this.values = values;
-      this.caseSensitive = caseSensitive;
     }
 
     /**
@@ -209,39 +207,30 @@ public final class Validators {
      * @return the validator and recommender
      */
     public static <E> EnumValidatorAndRecommender in(final E[] enumerators) {
-      return in(enumerators, e -> e.toString().toLowerCase(Locale.ROOT), false);
+      return in(enumerators, e -> e.toString().toLowerCase(Locale.ROOT));
     }
 
     /**
-     * Return a case-sensitive enum validator and recommender
+     * Return a case-insensitive enum validator and recommender
      *
      * @param enumerators the enum values
-     * @param mapper the enum values to case sensitive string mapper
+     * @param mapper maps an enum value to its string representation
      * @param <E> the enum type
      * @return the validator and recommender
      */
     public static <E> EnumValidatorAndRecommender in(
         final E[] enumerators, final Function<E, String> mapper) {
-      return in(enumerators, mapper, true);
-    }
-
-    private static <E> EnumValidatorAndRecommender in(
-        final E[] enumerators, final Function<E, String> mapper, final boolean caseSensitive) {
       final List<String> values = new ArrayList<>(enumerators.length);
       for (E e : enumerators) {
         values.add(mapper.apply(e));
       }
-      return new EnumValidatorAndRecommender(values, caseSensitive);
+      return new EnumValidatorAndRecommender(values);
     }
 
     @Override
     public void ensureValid(final String key, final Object value) {
       String enumValue = (String) value;
-      boolean invalid =
-          caseSensitive
-              ? !values.contains(enumValue)
-              : !values.contains(enumValue.toLowerCase(Locale.ROOT));
-      if (invalid) {
+      if (values.stream().noneMatch(v -> v.equalsIgnoreCase(enumValue))) {
         throw new ConfigException(
             key, value, format("Invalid enumerator value. Should be one of: %s", values));
       }
